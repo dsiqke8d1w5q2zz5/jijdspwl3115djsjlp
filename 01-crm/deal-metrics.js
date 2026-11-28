@@ -35,6 +35,17 @@ const polished=document.createElement('style');polished.textContent=`
 #fModal .deal-box .deal-metrics .deal-auto-button{padding:3px 8px}
 @container(min-width:540px){#fModal .deal-box .deal-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}#fModal .deal-box .deal-fields>.deal-field-label{flex-direction:row;align-items:start;gap:8px}#fModal .deal-box .deal-fields>.deal-field-label>span{width:64px;flex-shrink:0;padding-top:6px}#fModal .deal-box .deal-fields textarea{flex:1;width:0!important}}
 @media(max-width:600px){#fModal .deal-box{--deal-height:36px}#fModal .deal-box .deal-date-row{grid-template-columns:minmax(0,190px) minmax(90px,110px)} }
+
+#fModal .deal-box .deal-fields{grid-template-columns:minmax(0,1fr) minmax(0,1.8fr)!important;column-gap:10px!important}
+#fModal .deal-box .deal-fields>.deal-field-label{flex-direction:column;align-items:stretch;gap:2px}
+#fModal .deal-box .deal-fields>.deal-field-label>span{width:auto;padding:0}
+#fModal .deal-box .deal-fields textarea{width:100%!important;flex:none}
+#fModal .deal-box .deal-metrics{display:flex;flex-direction:column;gap:8px}
+#fModal .deal-box :is(.deal-area-row,.deal-price-row){display:grid;gap:8px 10px;width:100%;min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+#fModal .deal-box .deal-metrics small{width:100%}
+#fModal .deal-box .deal-metrics .deal-auto-button{align-self:flex-start}
+@container(min-width:560px){#fModal .deal-box .deal-area-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr)}}
+@container(max-width:330px){#fModal .deal-box .deal-fields{grid-template-columns:minmax(0,1fr)!important}#fModal .deal-box :is(.deal-area-row,.deal-price-row){grid-template-columns:minmax(0,1fr)}}
 `;document.head.append(polished);
 
 const number=v=>Number(String(v).replace(/[,，]/g,''));
@@ -48,7 +59,9 @@ window.mountDealMetrics=function(block,d){
  root.querySelector('button').classList.add('deal-auto-button');
  const summary=root.querySelector('.deal-area').closest('label');summary.className='deal-summary';summary.innerHTML='<span>總坪數</span><strong class="deal-area-display">—</strong><span>坪（含車位）</span><input class="deal-area" type="hidden">';
  const parkingLabel=root.querySelector('.deal-parking').closest('label');parkingLabel.className='deal-parking-label';
- const order=['building-area','parking-area','total','parking-price','unit-price'];for(const k of order)root.append(root.querySelector('.deal-'+k).closest('label'));root.append(parkingLabel,summary,root.querySelector('small'),root.querySelector('button'));
+ const areaRow=document.createElement('div');areaRow.className='deal-area-row';for(const k of ['building-area','parking-area','parking-price'])areaRow.append(root.querySelector('.deal-'+k).closest('label'));areaRow.append(parkingLabel);
+ const priceRow=document.createElement('div');priceRow.className='deal-price-row';for(const k of ['total','unit-price'])priceRow.append(root.querySelector('.deal-'+k).closest('label'));
+ root.append(areaRow,priceRow,summary,root.querySelector('small'),root.querySelector('button'));
 
  const date=block.querySelector('.deal-f-date'),role=block.querySelector('.deal-role'),dateRow=date.parentElement;dateRow.classList.add('deal-date-row');
  for(const [control,title] of [[date,'成交日期'],[role,'買／賣方']]){const label=document.createElement('label');label.className='deal-field-label';label.append(document.createTextNode(title));control.before(label);label.append(control);}
