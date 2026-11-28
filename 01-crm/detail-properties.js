@@ -385,7 +385,7 @@
         if(areaGrid.children.length){
             const sections=[['建物面積','building'],['車位與公設比','parking'],['土地資料','land']].map(([label,kind])=>{const section=document.createElement('section');section.className='det-area-section det-area-'+kind;const heading=document.createElement('h4');heading.textContent=label;const grid=document.createElement('div');grid.className='det-area-grid';section.append(grid);return {section,grid};});
             for(const entry of [...areaGrid.children]){const label=entry.querySelector('.det-key')?.textContent||'',value=entry.querySelector('.det-val');const index=/土地|基地/.test(label)?2:/^車位|公設比/.test(label)?1:0;
-                if(value){const match=value.textContent.trim().match(/^([\d,.]+)\s*(坪|%)$/);if(match){const n=Number(match[1].replace(/,/g,''));if(Number.isFinite(n)){const unit=document.createElement('small');unit.textContent=' '+match[2];value.replaceChildren(document.createTextNode(n.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:match[2]==='%'?1:2})),unit);}}}
+                if(value){const match=value.textContent.trim().match(/^([\d,.]+)\s*(坪|%)$/);if(match){const n=Number(match[1].replace(/,/g,''));if(Number.isFinite(n)){const unit=document.createElement('small');unit.textContent=' '+match[2];value.replaceChildren(document.createTextNode(n.toLocaleString('en-US',{minimumFractionDigits:kind==='c'&&match[2]==='坪'?2:0,maximumFractionDigits:match[2]==='%'?1:2})),unit);}}}
                 if(label.includes('共有部分'))entry.querySelector('.det-key').textContent='共用';
                 sections[index].grid.append(entry);
             }
@@ -453,6 +453,9 @@
                         const heading=document.createElement('summary');heading.textContent='附屬設備';equipment.append(heading,item.querySelector('.det-val'));target.append(equipment);
                     }else target.append(item);
                 }
+             }else if(kind==='c'&&group===area){
+                const entries=[...area.querySelectorAll('.det-area-grid>.det-row')];
+                const grid=document.createElement('div');grid.className='det-field-pair det-deal-areas';grid.append(...entries);main.append(grid);
              }else if(kind==='d'&&group===area){
                 const rows=[...area.querySelectorAll('.det-area-grid>.det-row')];
                 if(rows.length>1){const pair=document.createElement('div');pair.className='det-field-pair det-opportunity-areas';pair.append(...rows);main.append(pair);}else main.append(...rows);
