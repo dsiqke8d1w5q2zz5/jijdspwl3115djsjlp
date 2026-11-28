@@ -5283,7 +5283,10 @@ function typeDetail(origC, viewAs) {
             rows.push(dRow('社區大樓',d.community));
             rows.push(dRow('成交地址',d.addr));
             rows.push(dRow('成交價格',d.price ? d.price+(d.price.includes('萬')?'':'萬') : ''));
-            rows.push(dRow('坪數',d.area ? d.area+' 坪' : ''));
+            rows.push(dRow('建物坪數',d.buildingArea ? d.buildingArea+' 坪' : ''));
+            rows.push(dRow('車位坪數',d.parkingArea ? d.parkingArea+' 坪' : ''));
+            rows.push(dRow('總坪數',d.area ? d.area+' 坪' : ''));
+            rows.push(dRow('車位價格',d.parkingPrice ? d.parkingPrice+' 萬' : ''));
             rows.push(dRow('車位',d.parking));
             rows.push(dRow('單價',d.unitPrice ? d.unitPrice+' 萬/坪' : ''));
         });
@@ -9236,7 +9239,7 @@ function getDeals() {
         var community = row.querySelector('.deal-community').value.trim();
         var addr = row.querySelector('.deal-addr').value.trim();
         var price = row.querySelector('.deal-price').value.trim();
-        if (date || community || addr || price || readDealMetrics(row).area || readDealMetrics(row).parking || readDealMetrics(row).unitPrice || row._dealDriveUrl) deals.push({ propertyKey:row._propertyKey, role:role, date:date, community:community, addr:addr, price:price, ...readDealMetrics(row), purposeHistory:row._purposeHistory||{}, registeredArea:row._registeredArea, dealDriveUrl: row._dealDriveUrl || '' });
+        if (date || community || addr || price || readDealMetrics(row).buildingArea || readDealMetrics(row).parkingArea || readDealMetrics(row).parkingPrice || readDealMetrics(row).area || readDealMetrics(row).parking || readDealMetrics(row).unitPrice || row._dealDriveUrl) deals.push({ propertyKey:row._propertyKey, role:role, date:date, community:community, addr:addr, price:price, ...readDealMetrics(row), purposeHistory:row._purposeHistory||{}, registeredArea:row._registeredArea, dealDriveUrl: row._dealDriveUrl || '' });
     });
     return deals;
 }
@@ -13692,8 +13695,8 @@ function deleteMktTemplate(idx) {
 <script src="sync-notice.js?v=20261005audit210"></script>
 <script src="detail-properties.js?v=20261118tabs401"></script>
 <script src="edit-layout.js?v=20261118tabs401"></script>
-<script src="deal-metrics.js?v=20261128deal1"></script>
-<script src="property-purpose.js?v=20261128deal1"></script>
+<script src="deal-metrics.js?v=20261128deal2"></script>
+<script src="property-purpose.js?v=20261128deal2"></script>
 <script src="schedule-property.js?v=20261118tabs401"></script>
 <link rel="stylesheet" href="schedule-reminders.css?v=20261008prefs307">
 <script src="reminder-engine.js?v=20261008prefs307"></script>
