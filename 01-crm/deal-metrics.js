@@ -44,7 +44,7 @@ const polished=document.createElement('style');polished.textContent=`
 #fModal .deal-box :is(.deal-area-row,.deal-price-row){display:grid;gap:8px 10px;width:100%;min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
 #fModal .deal-box .deal-metrics small{width:100%}
 #fModal .deal-box .deal-metrics .deal-auto-button{align-self:flex-start}
-@container(min-width:560px){#fModal .deal-box .deal-area-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr)}}
+@container(min-width:410px){#fModal .deal-box .deal-area-row:not(.deal-long-number){grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr)}}
 @container(max-width:330px){#fModal .deal-box .deal-fields{grid-template-columns:minmax(0,1fr)!important}#fModal .deal-box :is(.deal-area-row,.deal-price-row){grid-template-columns:minmax(0,1fr)}}
 `;document.head.append(polished);
 
@@ -75,7 +75,7 @@ window.mountDealMetrics=function(block,d){
  const get=k=>root.querySelector('.deal-'+k),price=block.querySelector('.deal-price');
  get('building-area').value=areaText(d.buildingArea||'');get('parking-area').value=areaText(d.parkingArea||'');get('parking-price').value=d.parkingPrice||'';get('area').readOnly=true;get('area').value=areaText(d.area||'');get('parking').value=d.parking||'';get('total').value=price.value;get('unit-price').value=d.unitPrice||'';
  block._unitPriceMode=d.unitPriceMode||(d.unitPrice?'manual':'auto');
- const calculate=()=>{const building=get('building-area').value.trim(),car=get('parking-area').value.trim();if(building!==''&&car!=='')get('area').value=(number(building)+number(car)).toFixed(2);root.querySelector('.deal-area-display').textContent=get('area').value||'—';if(block._unitPriceMode!=='auto')return;const a=number(building),p=number(get('total').value),carPrice=get('parking-price').value.trim();get('unit-price').value=a>0&&p>=0&&get('total').value.trim()!==''&&carPrice!==''&&number(carPrice)>=0&&p>=number(carPrice)?String(Math.round((p-number(carPrice))/a*100)/100):'';};
+ const calculate=()=>{areaRow.classList.toggle('deal-long-number',['building-area','parking-area','parking-price'].some(k=>get(k).value.length>7));const building=get('building-area').value.trim(),car=get('parking-area').value.trim();if(building!==''&&car!=='')get('area').value=(number(building)+number(car)).toFixed(2);root.querySelector('.deal-area-display').textContent=get('area').value||'—';if(block._unitPriceMode!=='auto')return;const a=number(building),p=number(get('total').value),carPrice=get('parking-price').value.trim();get('unit-price').value=a>0&&p>=0&&get('total').value.trim()!==''&&carPrice!==''&&number(carPrice)>=0&&p>=number(carPrice)?String(Math.round((p-number(carPrice))/a*100)/100):'';};
  for(const k of ['building-area','parking-area'])get(k).addEventListener('blur',()=>{get(k).value=areaText(get(k).value);calculate();});
  get('building-area').addEventListener('input',calculate);get('parking-area').addEventListener('input',calculate);get('parking-price').addEventListener('input',calculate);
  get('area').addEventListener('input',calculate);get('total').addEventListener('input',()=>{price.value=get('total').value;calculate();});get('unit-price').addEventListener('input',()=>block._unitPriceMode='manual');root.querySelector('button').onclick=()=>{block._unitPriceMode='auto';calculate();};calculate();
