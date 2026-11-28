@@ -1,6 +1,6 @@
-var CACHE_NAME = 'crm-v20261128perf4';
+var CACHE_NAME = 'crm-v20261128perf5';
 var URLS_TO_CACHE = [
-  './performance-filter.js?v=20261128perf4',
+  './performance-filter.js?v=20261128perf5',
   './buyer-cost.html',
   './buyer-cost.css?v=20261122split',
   './buyer-cost.js?v=20261122split',
