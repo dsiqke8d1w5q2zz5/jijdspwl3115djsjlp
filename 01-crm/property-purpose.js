@@ -2,11 +2,12 @@
 (function(){
 'use strict';
 const cfg={s:{list:'sPropertyList',add:'addSellerProperty',get:'getSellerProperties',type:'庫存屋主',label:'庫存',folder:'spDriveUrl'},r:{list:'rPropertyList',add:'addRentalProperty',get:'getRentalProperties',type:'房東',label:'房東',folder:'rpDriveUrl'},d:{list:'dAddrList',add:'addDAddrRow',get:'getDAddrs',type:'商機募集',label:'商機',folder:'dAddrDriveUrl'}};
+cfg.c={list:'dealList',add:'addDealRow',get:'getDeals',type:'成交客戶',label:'成交',folder:'dealDriveUrl'};
 const fields=['baseLand','landShare','mainBldg','ancBldg','common','parkingSz','parking','parkingPrice','parkingNo'];
 const validate=window.validateAreaEditors;window.validateAreaEditors=function(){document.querySelectorAll('.purpose-area:has(.area-editor[data-invalid="1"])').forEach(el=>el.open=true);return validate.apply(this,arguments);};
 window.hasPurposeArea=block=>!!block&&!!block._registeredRoot&&fields.some(k=>val(block._registeredRoot,k));
 const clone=v=>JSON.parse(JSON.stringify(v));
-const rows=k=>[...document.getElementById(cfg[k].list).children].filter(e=>e.classList.contains('person-block'));
+const rows=k=>[...document.getElementById(cfg[k].list).children].filter(e=>e.matches('.person-block,.deal-box'));
 const val=(root,k)=>root.querySelector('[data-f="'+k+'"]')?.value||'';
 function area(root){return {...Object.fromEntries(fields.map(k=>[k,val(root,k)])),areaInput:areaEditorData(root)};}
 window.propertyPurposeData=function(block){
@@ -49,7 +50,7 @@ function addArea(block,data,kind){
  });
  mountAreaEditor(root,registered.areaInput);
 }
-for(const [kind,c] of Object.entries(cfg)){
+for(const [kind,c] of Object.entries(cfg).filter(([k])=>k!=='c')){
  const original=window[c.add];window[c.add]=function(data){const result=original.apply(this,arguments),block=rows(kind).at(-1);if(!block)return result;
   const d=data||{};block._propertyKey=d.propertyKey||crypto.randomUUID();block._purposeHistory=clone(d.purposeHistory||{});block._conversionEstimate=d.conversionEstimate||'';
   block.querySelectorAll('[onclick^="moveSpToDev"],[onclick^="moveDevToSp"],[onclick^="moveDevToRental"]').forEach(el=>el.remove());
@@ -74,6 +75,7 @@ function build(source,from,to){
  const hasArea=registered&&['mainBldg','ancBldg','common','parkingSz','landShare'].some(k=>Number(registered[k]));
  if(!hasArea&&to==='s'&&(source.rSz||source.bldgSz))output.conversionEstimate='原'+(from==='r'?'租賃':'商機')+'坪數 '+(source.rSz||source.bldgSz)+' 坪；登記面積請依謄本補齊。';
  if(hasArea)output.conversionEstimate='';
+ if(to==='c'){output.role='賣方';output.area=hasArea?formatPropertyArea(['mainBldg','ancBldg','common','parkingSz'].reduce((n,k)=>n+(Number(registered[k])||0),0)):(source.bldgSz||source.rSz||'');output.price=from==='s'&&source.listingPurpose!=='出租'?source.price||'':output.price||'';output.unitPriceMode='auto';output.parking=registered?.parking||source.parking||(registered?.areaInput?.common||[]).filter(x=>x.kind==='parking'||x.kind==='commonParking').map(x=>[x.parking,x.parkingNo].filter(Boolean).join(' ')).filter(Boolean).join('、')||'';output.priceFromInventory=!!output.price;return output;}
  const parking=(registered&&registered.parking)||(from==='r'?source.rParking:source.parking);
  if(to==='s'&&parking){output.parking=parking;if(output.areaInput&&!output.areaInput.common.some(item=>item.kind==='parking'||item.kind==='commonParking'))output.areaInput.common.push({kind:'parking',area:'',unit:'sqm',mode:'fraction',numerator:'',denominator:'',parking,parkingNo:source.rParkingNo||source.parkingNo||''});}
  if(to==='r'){output.rParking=parking||'';output.rParkingNo=(from==='r'?source.rParkingNo:source.parkingNo)||'';}
@@ -84,7 +86,7 @@ function build(source,from,to){
 function choose(block,from){
  const source=read(block,from);if(!source||!(source.community||source.addr||source.rCommunity||source.rAddr)){showToast('請先填寫社區或地址','warn');return;}
  const dialog=document.createElement('dialog');dialog.className='purpose-dialog';dialog.setAttribute('aria-label','轉換物件用途');
- const targets=Object.keys(cfg).filter(k=>k!==from);
+ const targets=Object.keys(cfg).filter(k=>k!==from&&(k!=='c'||from==='s'));
  dialog.innerHTML='<h2>轉換用途</h2><p class="purpose-name"></p><label>轉為<select class="purpose-target">'+targets.map(k=>'<option value="'+k+'">'+cfg[k].label+'</option>').join('')+'</select></label><label class="purpose-keep"><input type="checkbox" checked>保留原用途（可同時出租、出售或追蹤）</label><p class="purpose-hint">地址、面積與持分、車位及資料夾會帶入。原用途的專用資料會保留，轉回時還原。請補齊新用途所需資料，最後按客戶表單的儲存。</p><p class="purpose-warning" role="alert"></p><footer><button type="button" class="purpose-cancel">取消</button><button type="button" class="purpose-confirm">確定轉換</button></footer>';
  dialog.querySelector('.purpose-name').textContent=source.community||source.rCommunity||source.addr||source.rAddr;
  const keep=dialog.querySelector('input'),warning=dialog.querySelector('.purpose-warning');
