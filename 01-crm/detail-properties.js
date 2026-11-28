@@ -268,7 +268,7 @@
     function tenants(c,index){return DB.filter(t=>!t._deleted&&t.linkedLandlordId===c.id&&(t.linkedPropertyIdx||0)===index).map(t=>'<div class="det-row"><span class="det-key">租客</span><span class="det-val det-tenant-info"><span>'+esc([t.ttName||t.name,t.ttPhone||t.phone].filter(Boolean).join('　'))+'</span>'+[t.ttIdNo,t.ttOccupation].filter(Boolean).map(text=>'<small>'+esc(text)+'</small>').join('')+'</span></div>'+row('租客條件',[t.rSubsidy2?'租補':'',t.rSocialHouse2?'社宅':'',t.rRegister2?'設籍':'',t.rTax2?'報稅':'',t.rPet2?'寵物':'',t.rAltar2?'神桌':'',t.rGoodCitizen2?'良民':'',t.rNotarize2?'公證':''].filter(Boolean).join('、'))).join('');}
     function compact(html,extra,kind,property){
         const holder=document.createElement('div');holder.innerHTML=html;
-        const core=new Set(['社區大樓','物件地址','地址','成交地址','開價','租金','成交價格','坪數','坪數/車位','登記面積','車位','車位型態','車位價格','車位編號','立約日','起租日','到期日','成交日期','租客','房東條件','租客條件','需求區域','房型需求','預算','身份','類別','房屋型態','物件等級','約種']);
+        const core=new Set(['社區大樓','物件地址','地址','成交地址','開價','租金','成交價格','單價','建物單價','坪數','坪數/車位','登記面積','車位','車位型態','車位價格','車位編號','立約日','起租日','到期日','成交日期','租客','房東條件','租客條件','需求區域','房型需求','預算','身份','類別','房屋型態','物件等級','約種']);
         const main=document.createElement('div'),groups=['面積與持分明細','合約與價格歷程','其他資料'].map(label=>{const box=document.createElement('details');box.className='det-property-more';const summary=document.createElement('summary');summary.textContent=label;box.append(summary);return box;});
         const seen=new Set();
         function distribute(child){
@@ -285,6 +285,15 @@
         for(const child of [...holder.children])distribute(child);
         const added=document.createElement('div');added.innerHTML=extra;
         for(const child of [...added.children])distribute(child);
+        if(kind==='c'){
+            let unit=[...main.children].find(el=>['單價','建物單價'].includes(el.querySelector('.det-key')?.textContent));
+            if(!unit){
+                const raw=v=>String(v??'').trim(),num=v=>Number(raw(v).replace(/,/g,''));
+                const valid=raw(property.price)!==''&&raw(property.parkingPrice)!==''&&num(property.buildingArea)>0&&num(property.parkingPrice)>=0&&num(property.price)>=num(property.parkingPrice);
+                const value=valid?((num(property.price)-num(property.parkingPrice))/num(property.buildingArea)).toFixed(2)+' 萬/坪':'未填';
+                const holder=document.createElement('div');holder.innerHTML=row('建物單價',value);unit=holder.firstElementChild;main.append(unit);
+            }else unit.querySelector('.det-key').textContent='建物單價';
+        }
         if(kind==='s'){
             const pass=[...groups[2].children].find(el=>el.querySelector('.det-key')?.textContent==='PASS件');
             if(pass){
@@ -362,7 +371,7 @@
         }
         // Pair only short, related values; keep addresses, people and narrative text full-width.
         for(const container of [main,...groups]){
-            const pairs=[['物件等級','約種'],(kind==='r'?['車位型態','車位編號']:['車位型態','車位價格']),['立約日','到期日'],['起租日','到期日'],['成交日期','身份'],['類別','房屋型態'],...(kind==='s'?[['開價','底價']]:[['底價','服務費','管理費']]),['主建物','附屬建物'],['基地面積','土地持分面積'],['土地坪數','建物坪數'],['汽車位管理費','機車位管理費'],...(kind==='r'?[['租金','租金週期'],['管理費方式','建物管理費']]:[['租金週期','管理費方式','建物管理費'],['建物管理費','其他管理費']]),['瓦斯錶','水錶','電錶'],['垃圾集中處','專用垃圾袋']];
+            const pairs=[...(kind==='c'?[['成交價格','建物單價']]:[]),['物件等級','約種'],(kind==='r'?['車位型態','車位編號']:['車位型態','車位價格']),['立約日','到期日'],['起租日','到期日'],['成交日期','身份'],['類別','房屋型態'],...(kind==='s'?[['開價','底價']]:[['底價','服務費','管理費']]),['主建物','附屬建物'],['基地面積','土地持分面積'],['土地坪數','建物坪數'],['汽車位管理費','機車位管理費'],...(kind==='r'?[['租金','租金週期'],['管理費方式','建物管理費']]:[['租金週期','管理費方式','建物管理費'],['建物管理費','其他管理費']]),['瓦斯錶','水錶','電錶'],['垃圾集中處','專用垃圾袋']];
             for(const labels of pairs){const children=[...container.children],rows=labels.map(label=>children.find(el=>el.matches('.det-row')&&el.querySelector('.det-key')?.textContent===label)).filter(Boolean);if(rows.length<2)continue;const pair=document.createElement('div');pair.className='det-field-pair'+(rows.length===3?' det-field-triple':'')+(labels[0]==='底價'?' det-cost-fields':'');children.find(el=>rows.includes(el)).before(pair);pair.append(...rows);}
         }
         const area=groups[0],areaGrid=document.createElement('div');areaGrid.className='det-area-grid';
@@ -456,7 +465,7 @@
             if(utilityGroups.length){const section=document.createElement('section');section.className='det-utility-section';section.setAttribute('aria-label','水電與垃圾資訊');utilityGroups[0].before(section);const heading=document.createElement('h4');heading.textContent='裝置';section.append(heading,...utilityGroups);}
         }
         if(kind==='r'){const renewalHistory=main.querySelector('.det-rental-history');if(renewalHistory){const equipment=main.querySelector('.det-equipment-more');if(equipment)equipment.before(renewalHistory);else main.append(renewalHistory);}}
-        main.querySelectorAll('.det-row').forEach(entry=>{if(['開價','底價','租金','成交價格','服務費','車位價格'].includes(entry.querySelector('.det-key')?.textContent.trim()))entry.classList.add('det-emphasis');});
+        main.querySelectorAll('.det-row').forEach(entry=>{if(['開價','底價','租金','成交價格','建物單價','服務費','車位價格'].includes(entry.querySelector('.det-key')?.textContent.trim()))entry.classList.add('det-emphasis');});
         return main.innerHTML;
     }
     window.typeDetail=function(c,viewAs){
