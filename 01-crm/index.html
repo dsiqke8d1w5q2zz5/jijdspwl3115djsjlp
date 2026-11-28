@@ -11059,7 +11059,6 @@ function renderPerfList(filtered) {
             return true;
         });
     }
-    if(window.PerfCaseFilter)filtered=filtered.filter(r=>PerfCaseFilter.matches(r));
     // 搜尋過濾
     if (_perfSearch) {
         var _sq = _perfSearch.toLowerCase();
@@ -11108,7 +11107,7 @@ function renderPerfList(filtered) {
             else if (fot) _parts.push('自訂業績'+fot.toLocaleString());
             if (_parts.length) feeDetail = _parts.join(' / ');
             else if (r.fee) feeDetail = parseFloat(r.fee).toLocaleString();
-            html += '<div class="perf-record" tabindex="0" role="button" aria-label="編輯業績紀錄 '+esc(r.client||isoToROC(r.date))+'" onclick="if(!event.target.closest(\'button\'))editPerfRecord('+idx+')" onkeydown="if(event.target===this &amp;&amp; (event.key===\'Enter\' || event.key===\' \')){event.preventDefault();editPerfRecord('+idx+');}">' +
+            html += '<div class="perf-record" data-perf-case="'+(caseType==='買賣案'?'buy':'rent')+'" data-perf-middle="'+(perfIntermediaries(r).some(item=>item.fee!=='' )?'1':'0')+'" tabindex="0" role="button" aria-label="編輯業績紀錄 '+esc(r.client||isoToROC(r.date))+'" onclick="if(!event.target.closest(\'button\'))editPerfRecord('+idx+')" onkeydown="if(event.target===this &amp;&amp; (event.key===\'Enter\' || event.key===\' \')){event.preventDefault();editPerfRecord('+idx+');}">' +
                 '<span class="perf-record-date">'+esc(isoToROC(r.date))+'</span>' +
                 '<div class="perf-record-info">' +
                     '<span class="perf-record-badge" style="background:'+caseBg+';color:'+caseColor+'">'+esc(caseType)+'</span>' +
@@ -11126,6 +11125,7 @@ function renderPerfList(filtered) {
         });
     }
     document.getElementById('perfBody').innerHTML = html;
+    window.PerfCaseFilter?.applyRows();
 }
 // ── 成交總價分析 ──
 var _dealAnalysisYear = new Date().getFullYear();
@@ -13698,7 +13698,7 @@ function deleteMktTemplate(idx) {
 <script src="sync-notice.js?v=20261005audit210"></script>
 <script src="detail-properties.js?v=20261128deal7"></script>
 <script src="edit-layout.js?v=20261118tabs401"></script>
-<script src="performance-filter.js?v=20261128perf3"></script>
+<script src="performance-filter.js?v=20261128perf4"></script>
 <script src="deal-metrics.js?v=20261128deal6"></script>
 <script src="property-purpose.js?v=20261128deal4"></script>
 <script src="schedule-property.js?v=20261118tabs401"></script>
