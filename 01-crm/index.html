@@ -10878,6 +10878,7 @@ try {
     _perfLoaded = (_rawPerf !== null);
 } catch(e) { console.error('業績資料載入失敗:', e); _perfRecords = []; _perfLoaded = false; }
 function openPerformance() {
+    window.PerfCaseFilter?.reset();
     renderPerformance();
     document.getElementById('perfModal').style.display = 'flex';
 }
@@ -11031,6 +11032,7 @@ function renderPerformance() {
         '</div></div>';
     // 固定區域結束，以下為可捲動區域
     document.getElementById('perfFixed').innerHTML = html;
+    window.PerfCaseFilter?.mount();
     renderPerfList(filtered);
 }
 function renderPerfList(filtered) {
@@ -11057,6 +11059,7 @@ function renderPerfList(filtered) {
             return true;
         });
     }
+    if(window.PerfCaseFilter)filtered=filtered.filter(r=>PerfCaseFilter.matches(r));
     // 搜尋過濾
     if (_perfSearch) {
         var _sq = _perfSearch.toLowerCase();
@@ -13695,6 +13698,7 @@ function deleteMktTemplate(idx) {
 <script src="sync-notice.js?v=20261005audit210"></script>
 <script src="detail-properties.js?v=20261128deal7"></script>
 <script src="edit-layout.js?v=20261118tabs401"></script>
+<script src="performance-filter.js?v=20261128perf1"></script>
 <script src="deal-metrics.js?v=20261128deal6"></script>
 <script src="property-purpose.js?v=20261128deal4"></script>
 <script src="schedule-property.js?v=20261118tabs401"></script>
