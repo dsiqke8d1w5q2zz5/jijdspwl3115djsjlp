@@ -20,9 +20,25 @@ const polished=document.createElement('style');polished.textContent=`
 #fModal .deal-box .deal-metrics .deal-auto-button{grid-column:1/-1;justify-self:start;border:1px solid #BED1E1;border-radius:6px;background:#F0F6FB;color:var(--deep);font-family:inherit;font-size:12px;padding:5px 9px;cursor:pointer}
 #fModal .deal-box :is(input,textarea,select):focus{outline:2px solid #168CA7;outline-offset:1px}
 @media(max-width:600px){#fModal .deal-box{--deal-height:40px}#fModal .deal-box .deal-metrics{grid-template-columns:minmax(0,1fr)}#fModal .deal-box .deal-date-row{max-width:none} }
+
+#fModal .deal-box{container-type:inline-size;--deal-height:32px}
+#fModal .deal-box .deal-date-row{grid-template-columns:190px 110px;max-width:308px;gap:8px!important;margin-bottom:6px!important}
+#fModal .deal-box .deal-field-label{gap:2px}
+#fModal .deal-box .deal-fields{gap:6px!important}
+#fModal .deal-box textarea{padding:5px 9px;min-height:32px}
+#fModal .deal-box .deal-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;margin-top:6px}
+#fModal .deal-box .deal-metrics label{gap:2px}
+#fModal .deal-box .deal-parking-label{grid-column:auto}
+#fModal .deal-box .deal-metrics .deal-summary{grid-column:1/-1;display:flex;flex-direction:row!important;flex-wrap:wrap;justify-content:flex-start;gap:6px;align-items:baseline;font-size:13px;font-weight:400;color:var(--text);margin:0}
+#fModal .deal-box .deal-summary strong{font-weight:600;color:var(--deep)}
+#fModal .deal-box .deal-summary input{display:none}
+#fModal .deal-box .deal-metrics .deal-auto-button{padding:3px 8px}
+@container(min-width:540px){#fModal .deal-box .deal-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}#fModal .deal-box .deal-fields>.deal-field-label{flex-direction:row;align-items:start;gap:8px}#fModal .deal-box .deal-fields>.deal-field-label>span{width:64px;flex-shrink:0;padding-top:6px}#fModal .deal-box .deal-fields textarea{flex:1;width:0!important}}
+@media(max-width:600px){#fModal .deal-box{--deal-height:36px}#fModal .deal-box .deal-date-row{grid-template-columns:minmax(0,190px) minmax(90px,110px)} }
 `;document.head.append(polished);
 
 const number=v=>Number(String(v).replace(/[,，]/g,''));
+const areaText=v=>String(v??'').trim()!==''&&Number.isFinite(number(v))?number(v).toFixed(2):String(v??'');
 window.mountDealMetrics=function(block,d){
  const root=document.createElement('div');root.className='deal-metrics';
  root.innerHTML='<label>總坪數（含車位）<span class="input-grp"><input class="deal-area" inputmode="decimal"><span class="input-sfx">坪</span></span></label><label>車位<input class="deal-parking" placeholder="例如：坡道平面 B2-7／無"></label><label>成交總價<span class="input-grp"><input class="deal-total" inputmode="decimal"><span class="input-sfx">萬</span></span></label><label>建物單價<span class="input-grp"><input class="deal-unit-price" inputmode="decimal"><span class="input-sfx">萬/坪</span></span></label><small>建物單價＝（總價－車位價格）÷ 建物坪數；車位價格未確認時可手動輸入單價。</small><button type="button">恢復自動計算單價</button>';
@@ -30,22 +46,27 @@ window.mountDealMetrics=function(block,d){
  root.querySelector('.deal-unit-price').closest('label').before(Object.assign(document.createElement('label'),{innerHTML:'車位價格<span class="input-grp"><input class="deal-parking-price" inputmode="decimal" placeholder="無車位請填 0"><span class="input-sfx">萬</span></span>'}));
  block.append(root);
  root.querySelector('button').classList.add('deal-auto-button');
+ const summary=root.querySelector('.deal-area').closest('label');summary.className='deal-summary';summary.innerHTML='<span>總坪數</span><strong class="deal-area-display">—</strong><span>坪（含車位）</span><input class="deal-area" type="hidden">';
+ const parkingLabel=root.querySelector('.deal-parking').closest('label');parkingLabel.className='deal-parking-label';
+ const order=['building-area','parking-area','total','parking-price','unit-price'];for(const k of order)root.append(root.querySelector('.deal-'+k).closest('label'));root.append(parkingLabel,summary,root.querySelector('small'),root.querySelector('button'));
+
  const date=block.querySelector('.deal-f-date'),role=block.querySelector('.deal-role'),dateRow=date.parentElement;dateRow.classList.add('deal-date-row');
  for(const [control,title] of [[date,'成交日期'],[role,'買／賣方']]){const label=document.createElement('label');label.className='deal-field-label';label.append(document.createTextNode(title));control.before(label);label.append(control);}
 
  for(const selector of ['.deal-community','.deal-addr','.deal-parking']){
   const input=block.querySelector(selector),text=document.createElement('textarea');text.className=input.className;text.placeholder=input.placeholder;text.value=input.value;text.rows=1;text.style.cssText='width:100%;min-width:0;box-sizing:border-box;resize:vertical;overflow:hidden;line-height:1.5';input.replaceWith(text);
-  if(selector!=='.deal-parking'){const label=document.createElement('label');label.className='deal-field-label';label.append(document.createTextNode(selector==='.deal-community'?'社區大樓':'成交地址'));text.before(label);label.append(text);}
+  if(selector!=='.deal-parking'){const label=document.createElement('label');label.className='deal-field-label';label.append(Object.assign(document.createElement('span'),{textContent:selector==='.deal-community'?'社區大樓':'成交地址'}));text.before(label);label.append(text);}
 
-  const resize=()=>{text.style.height='auto';text.style.height=Math.max(34,text.scrollHeight+2)+'px';};text.addEventListener('input',resize);new ResizeObserver(resize).observe(text);
+  const resize=()=>{text.style.height='auto';text.style.height=Math.max(32,text.scrollHeight+2)+'px';};text.addEventListener('input',resize);new ResizeObserver(resize).observe(text);
  }
  const get=k=>root.querySelector('.deal-'+k),price=block.querySelector('.deal-price');
- get('building-area').value=d.buildingArea||'';get('parking-area').value=d.parkingArea||'';get('parking-price').value=d.parkingPrice||'';get('area').readOnly=true;get('area').value=d.area||'';get('parking').value=d.parking||'';get('total').value=price.value;get('unit-price').value=d.unitPrice||'';
+ get('building-area').value=areaText(d.buildingArea||'');get('parking-area').value=areaText(d.parkingArea||'');get('parking-price').value=d.parkingPrice||'';get('area').readOnly=true;get('area').value=areaText(d.area||'');get('parking').value=d.parking||'';get('total').value=price.value;get('unit-price').value=d.unitPrice||'';
  block._unitPriceMode=d.unitPriceMode||(d.unitPrice?'manual':'auto');
- const calculate=()=>{const building=get('building-area').value.trim(),car=get('parking-area').value.trim();if(building!==''&&car!=='')get('area').value=String(Math.round((number(building)+number(car))*10000)/10000);if(block._unitPriceMode!=='auto')return;const a=number(building),p=number(get('total').value),carPrice=get('parking-price').value.trim();get('unit-price').value=a>0&&p>=0&&get('total').value.trim()!==''&&carPrice!==''&&number(carPrice)>=0&&p>=number(carPrice)?String(Math.round((p-number(carPrice))/a*100)/100):'';};
+ const calculate=()=>{const building=get('building-area').value.trim(),car=get('parking-area').value.trim();if(building!==''&&car!=='')get('area').value=(number(building)+number(car)).toFixed(2);root.querySelector('.deal-area-display').textContent=get('area').value||'—';if(block._unitPriceMode!=='auto')return;const a=number(building),p=number(get('total').value),carPrice=get('parking-price').value.trim();get('unit-price').value=a>0&&p>=0&&get('total').value.trim()!==''&&carPrice!==''&&number(carPrice)>=0&&p>=number(carPrice)?String(Math.round((p-number(carPrice))/a*100)/100):'';};
+ for(const k of ['building-area','parking-area'])get(k).addEventListener('blur',()=>{get(k).value=areaText(get(k).value);calculate();});
  get('building-area').addEventListener('input',calculate);get('parking-area').addEventListener('input',calculate);get('parking-price').addEventListener('input',calculate);
  get('area').addEventListener('input',calculate);get('total').addEventListener('input',()=>{price.value=get('total').value;calculate();});get('unit-price').addEventListener('input',()=>block._unitPriceMode='manual');root.querySelector('button').onclick=()=>{block._unitPriceMode='auto';calculate();};calculate();
  if(d.priceFromInventory){const note=document.createElement('small');note.textContent='總價由庫存開價帶入，請確認實際成交價。';root.append(note);}
 };
-window.readDealMetrics=row=>({buildingArea:row.querySelector('.deal-building-area')?.value.trim()||'',parkingArea:row.querySelector('.deal-parking-area')?.value.trim()||'',parkingPrice:row.querySelector('.deal-parking-price')?.value.trim()||'',area:row.querySelector('.deal-area')?.value.trim()||'',parking:row.querySelector('.deal-parking')?.value.trim()||'',unitPrice:row.querySelector('.deal-unit-price')?.value.trim()||'',unitPriceMode:row._unitPriceMode||'auto'});
+window.readDealMetrics=row=>({buildingArea:areaText(row.querySelector('.deal-building-area')?.value.trim()||''),parkingArea:areaText(row.querySelector('.deal-parking-area')?.value.trim()||''),parkingPrice:row.querySelector('.deal-parking-price')?.value.trim()||'',area:areaText(row.querySelector('.deal-area')?.value.trim()||''),parking:row.querySelector('.deal-parking')?.value.trim()||'',unitPrice:row.querySelector('.deal-unit-price')?.value.trim()||'',unitPriceMode:row._unitPriceMode||'auto'});
 })();
