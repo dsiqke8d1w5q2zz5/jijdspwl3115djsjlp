@@ -1179,3 +1179,5 @@ body :is(.fill-menu,.ic-dialog,.transcript-dialog) button.ui-close-icon:hover{ba
 #dModal .det-property-page.det-property-paused{background:#f0f1f3;border:1px solid #e1e4e8;border-radius:8px;padding:10px;box-sizing:border-box}
 #dModal .det-property-tabs button:has(.det-paused-name){height:auto;min-height:30px;white-space:normal;overflow:visible;overflow-wrap:anywhere}
 #dModal .det-paused-name{text-decoration-line:line-through;text-decoration-thickness:1.5px}
+
+#fModal #rPropertyList .rp-account-row textarea{field-sizing:content;width:100%;min-width:0;min-height:32px!important;box-sizing:border-box;line-height:1.5;padding:5px 10px;resize:vertical;overflow-wrap:anywhere}
