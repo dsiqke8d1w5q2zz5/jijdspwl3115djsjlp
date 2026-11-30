@@ -247,7 +247,7 @@
         }
         if(p.conversionEstimate)html+=row('面積待核對',p.conversionEstimate);
         if(kind==='r'){
-            const fields={rRentPeriod:'租金週期',rMgmtType:'管理費方式',rMgmtBuilding:'建物管理費',rMgmtCar:'汽車位管理費',rMgmtMoto:'機車位管理費',rMgmtOther:'其他管理費',rMeterElec:'電錶',rMeterWater:'水錶',rMeterGas:'瓦斯錶',rTrashSpot:'垃圾集中處',rTrashBag:'專用垃圾袋',rParkingNo:'車位編號'};
+            const fields={rRentPeriod:'租金週期',rMgmtType:'管理費方式',rMgmtBuilding:'建物管理費',rMgmtCar:'汽車位管理費',rMgmtMoto:'機車位管理費',rMgmtOther:'其他管理費',rElectricAccount:'電號',rWaterAccount:'水號',rMeterElec:'電錶',rMeterWater:'水錶',rMeterGas:'瓦斯錶',rTrashSpot:'垃圾集中處',rTrashBag:'專用垃圾袋',rParkingNo:'車位編號'};
             for(const [key,label] of Object.entries(fields))html+=row(label,p[key]);
             html+=row('附屬設備',Object.entries(p.rEquipment||{}).map(([name,qty])=>name+' '+qty).join('、'));
             for(const [i,h] of (p.rpRenewals||[]).entries())html+=row('續約 '+(i+1),[isoToROC(h.oldStart||''),isoToROC(h.oldEnd||''),'→',isoToROC(h.newStart||''),isoToROC(h.newEnd||''),h.months? h.months+'個月':''].filter(Boolean).join(' '));
@@ -371,7 +371,7 @@
         }
         // Pair only short, related values; keep addresses, people and narrative text full-width.
         for(const container of [main,...groups]){
-            const pairs=[...(kind==='c'?[['成交價格','建物單價']]:[]),['物件等級','約種'],(kind==='r'?['車位型態','車位編號']:['車位型態','車位價格']),['立約日','到期日'],['起租日','到期日'],['成交日期','身份'],['類別','房屋型態'],...(kind==='s'?[['開價','底價']]:[['底價','服務費','管理費']]),['主建物','附屬建物'],['基地面積','土地持分面積'],['土地坪數','建物坪數'],['汽車位管理費','機車位管理費'],...(kind==='r'?[['租金','租金週期'],['管理費方式','建物管理費']]:[['租金週期','管理費方式','建物管理費'],['建物管理費','其他管理費']]),['瓦斯錶','水錶','電錶'],['垃圾集中處','專用垃圾袋']];
+            const pairs=[...(kind==='c'?[['成交價格','建物單價']]:[]),['物件等級','約種'],(kind==='r'?['車位型態','車位編號']:['車位型態','車位價格']),['立約日','到期日'],['起租日','到期日'],['成交日期','身份'],['類別','房屋型態'],...(kind==='s'?[['開價','底價']]:[['底價','服務費','管理費']]),['主建物','附屬建物'],['基地面積','土地持分面積'],['土地坪數','建物坪數'],['汽車位管理費','機車位管理費'],...(kind==='r'?[['租金','租金週期'],['管理費方式','建物管理費']]:[['租金週期','管理費方式','建物管理費'],['建物管理費','其他管理費']]),['電號','水號'],['瓦斯錶','水錶','電錶'],['垃圾集中處','專用垃圾袋']];
             for(const labels of pairs){const children=[...container.children],rows=labels.map(label=>children.find(el=>el.matches('.det-row')&&el.querySelector('.det-key')?.textContent===label)).filter(Boolean);if(rows.length<2)continue;const pair=document.createElement('div');pair.className='det-field-pair'+(rows.length===3?' det-field-triple':'')+(labels[0]==='底價'?' det-cost-fields':'');children.find(el=>rows.includes(el)).before(pair);pair.append(...rows);}
         }
         const area=groups[0],areaGrid=document.createElement('div');areaGrid.className='det-area-grid';
@@ -435,7 +435,7 @@
         const other=groups[2];other.classList.add('det-other-info');
         for(const item of other.querySelectorAll('.det-row')){
             const label=item.querySelector('.det-key')?.textContent,value=item.querySelector('.det-val');if(!value)continue;
-            if(['瓦斯錶','水錶','電錶','垃圾集中處','專用垃圾袋'].includes(label))item.classList.add('det-utility-row');
+            if(['電號','水號','瓦斯錶','水錶','電錶','垃圾集中處','專用垃圾袋'].includes(label))item.classList.add('det-utility-row');
             if(label==='專用垃圾袋'){const answer=value.textContent.trim().toUpperCase();if(answer==='N')value.textContent='否';else if(answer==='Y')value.textContent='是';}
             if(label==='附屬設備'){
                 const entries=value.textContent.split('、').map(text=>text.trim()).filter(Boolean);value.replaceChildren();value.classList.add('det-equipment-list');

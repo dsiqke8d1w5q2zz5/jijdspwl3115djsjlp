@@ -816,7 +816,7 @@
     <link rel="stylesheet" href="area-editor.css?v=20261005audit210">
     <link rel="stylesheet" href="transcript-import.css?v=20260927center1">
     <link rel="stylesheet" href="ui-foundation.css?v=20261005audit210">
-    <link rel="stylesheet" href="responsive-layout.css?v=20261118tabs401">
+    <link rel="stylesheet" href="responsive-layout.css?v=20261130accounts1">
 <link rel="stylesheet" href="inventory-market.css?v=20261118tabs401">
 <link rel="stylesheet" href="bulk-search.css?v=20261006nav261">
 <link rel="stylesheet" href="daily-search-report.css?v=20261118tabs401">
@@ -6942,6 +6942,10 @@ function addRentalProperty(data) {
             '<div class="fg" style="margin-bottom:0"><label style="font-size:12px">垃圾集中</label><input data-f="trashSpot" value="'+esc(d.rTrashSpot||'')+'" placeholder=""></div>' +
             '<div class="fg" style="margin-bottom:0"><label style="font-size:12px">專用袋</label><select data-f="trashBag" style="width:100%"><option value=""'+(d.rTrashBag?'':' selected')+'>—</option><option value="Y"'+(d.rTrashBag==='Y'?' selected':'')+'>是</option><option value="N"'+(d.rTrashBag==='N'?' selected':'')+'>否</option></select></div>' +
         '</div>' +
+        '<div class="rp-account-row" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px">' +
+            '<div class="fg" style="margin-bottom:0;min-width:0"><label>電號</label><textarea data-f="electricAccount" rows="1" autocomplete="off" spellcheck="false">'+esc(d.rElectricAccount||'')+'</textarea></div>' +
+            '<div class="fg" style="margin-bottom:0;min-width:0"><label>水號</label><textarea data-f="waterAccount" rows="1" autocomplete="off" spellcheck="false">'+esc(d.rWaterAccount||'')+'</textarea></div>' +
+        '</div>' +
         // 起租日+到期日+續約+歷程
         '<div class="sp-contract-row" style="display:grid;grid-template-columns:3fr 3fr auto auto;gap:8px;align-items:end">' +
             '<div class="fg" style="margin-bottom:0"><label style="font-size:12px">起租日</label><div class="roc-date-wrap"><input data-f="startDate" type="text" value="'+esc(d.rStartDate?isoToROC(d.rStartDate):'')+'"><button type="button" class="cal-btn" onclick="openCal(this)"><i class="ti ti-calendar" style="color:#2563EB"></i></button></div></div>' +
@@ -7134,7 +7138,7 @@ function getRentalProperties() {
     document.querySelectorAll('#rPropertyList .person-block').forEach(function(block) {
         var get = function(f){ var el=block.querySelector('[data-f="'+f+'"]'); return el?el.value.trim():''; };
         if (get('community') || get('addr') || get('rent') || block._rpDriveUrl || block.querySelector('[data-condition].on') || hasPurposeArea(block)) {
-            r.push({ ...propertyPurposeData(block), rCommunity:get('community'), rAddr:get('addr'), rent:get('rent'), rRentPeriod:get('rentPeriod'), rSz:get('sz'), rParking:get('parking'), rParkingNo:get('parkingNo'), rMgmtType:get('mgmtType'), rMgmtBuilding:get('mgmtBuilding'), rMgmtCar:get('mgmtCar'), rMgmtMoto:get('mgmtMoto'), rMgmtOther:get('mgmtOther'), rMeterElec:get('meterElec'), rMeterWater:get('meterWater'), rMeterGas:get('meterGas'), rTrashSpot:get('trashSpot'), rTrashBag:get('trashBag'), rStartDate:rocToISO(get('startDate')), rEndDate:rocToISO(get('endDate')), rpRenewals: block._rpRenewals || [], rEquipment: getRpEquipData(block), rpDriveUrl: block._rpDriveUrl || '', rConditions:Object.fromEntries(Array.from(block.querySelectorAll('[data-condition]')).map(function(btn){return [btn.dataset.condition,btn.classList.contains('on')];})) });
+            r.push({ ...propertyPurposeData(block), rCommunity:get('community'), rAddr:get('addr'), rent:get('rent'), rRentPeriod:get('rentPeriod'), rSz:get('sz'), rParking:get('parking'), rParkingNo:get('parkingNo'), rMgmtType:get('mgmtType'), rMgmtBuilding:get('mgmtBuilding'), rMgmtCar:get('mgmtCar'), rMgmtMoto:get('mgmtMoto'), rMgmtOther:get('mgmtOther'), rElectricAccount:get('electricAccount'), rWaterAccount:get('waterAccount'), rMeterElec:get('meterElec'), rMeterWater:get('meterWater'), rMeterGas:get('meterGas'), rTrashSpot:get('trashSpot'), rTrashBag:get('trashBag'), rStartDate:rocToISO(get('startDate')), rEndDate:rocToISO(get('endDate')), rpRenewals: block._rpRenewals || [], rEquipment: getRpEquipData(block), rpDriveUrl: block._rpDriveUrl || '', rConditions:Object.fromEntries(Array.from(block.querySelectorAll('[data-condition]')).map(function(btn){return [btn.dataset.condition,btn.classList.contains('on')];})) });
         }
     });
     return r;
@@ -13696,7 +13700,7 @@ function deleteMktTemplate(idx) {
 <script src="image-composer.js?v=20261005audit210"></script>
 <script src="area-editor.js?v=20261118tabs401"></script>
 <script src="sync-notice.js?v=20261005audit210"></script>
-<script src="detail-properties.js?v=20261128deal7"></script>
+<script src="detail-properties.js?v=20261130accounts1"></script>
 <script src="edit-layout.js?v=20261118tabs401"></script>
 <script src="performance-filter.js?v=20261128perf5"></script>
 <script src="deal-metrics.js?v=20261128deal6"></script>
