@@ -4118,22 +4118,22 @@ function renderDashboard() {
                 '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();_dismissAlert(\''+esc(dk)+'\',\'確定已處理「'+esc(c.name)+'」的到期提醒？\\n（續約後會重新出現）\')" title="已處理" style="font-size:13px;padding:2px 4px;flex-shrink:0"><i class="ti ti-circle-check" style="color:#059669"></i><span class="dash-done-txt"> 完成</span></button></div>';
         }).join('') : '<div class="dash-empty">'+emptyMsg+'</div>';
     }
-    // 庫存合約即將到期（15天內）— 同時掃客戶主欄 contractEnd 與多物件 sProperties[*].contractEnd
+    // 庫存合約即將到期（15天內）— 多物件逐筆提醒；僅舊資料使用主欄位
     var expSeller = [];
     DB.forEach(function(c) {
         if (c._system || c._deleted || c.archived || !hasType(c,'庫存屋主')) return;
         // 主欄位（單物件或舊資料）
-        if (c.contractEnd && daysUntilExpire(c.contractEnd) <= 15 && !_isDismissed('expire_' + c.id + '_' + c.contractEnd)) {
+        if (!(c.sProperties && c.sProperties.length) && c.contractEnd && daysUntilExpire(c.contractEnd) <= 15 && !_isDismissed('expire_' + c.id + '_' + c.contractEnd)) {
             expSeller.push({ id:c.id, name:c.name, contractEnd:c.contractEnd, info:(c.community||c.sAddr||'') });
         }
         // 多物件
         if (c.sProperties && c.sProperties.length) {
             c.sProperties.forEach(function(sp, idx) {
-                if (sp.spArchived || !sp.contractEnd) return;
+                if (!sp || sp._deleted || sp.archived || sp.spArchived || !sp.contractEnd) return;
                 if (daysUntilExpire(sp.contractEnd) > 15) return;
-                var dk = 'expire_' + c.id + '_sp' + idx + '_' + sp.contractEnd;
+                var dk = 'expire_property_' + encodeURIComponent(JSON.stringify([c.id, 'seller', sp.propertyKey || sp.inventoryKey || [sp.community || '', sp.addr || ''], sp.contractEnd])).replace(/'/g, '%27');
                 if (_isDismissed(dk)) return;
-                expSeller.push({ id:c.id, name:c.name, contractEnd:sp.contractEnd, info:(sp.community||sp.addr||''), _dk:dk });
+                expSeller.push({ id:c.id, name:c.name, contractEnd:sp.contractEnd, info:[sp.community, sp.addr && sp.addr !== sp.community ? sp.addr : ''].filter(Boolean).join(' · '), _dk:dk });
             });
         }
     });
@@ -4144,13 +4144,13 @@ function renderDashboard() {
     var expRental = [];
     DB.forEach(function(c) {
         if (c._system || c._deleted || c.archived || !hasType(c,'房東')) return;
-        var rps = (c.rProperties || []).filter(function(rp){ return rp && rp.rEndDate; });
+        var rps = c.rProperties || [];
         if (rps.length) {
             rps.forEach(function(rp, idx) {
-                if (!isRentalExpiring(rp.rEndDate)) return;
-                var dk = 'expire_' + c.id + '_rp' + idx + '_' + rp.rEndDate;
+                if (!rp || rp._deleted || rp.archived || !isRentalExpiring(rp.rEndDate)) return;
+                var dk = 'expire_property_' + encodeURIComponent(JSON.stringify([c.id, 'rental', rp.propertyKey || [rp.rCommunity || '', rp.rAddr || ''], rp.rEndDate])).replace(/'/g, '%27');
                 if (_isDismissed(dk)) return;
-                expRental.push({ id:c.id, name:c.name, rEndDate:rp.rEndDate, rCommunity:(rp.rCommunity||''), rAddr:(rp.rAddr||''), _dk:dk });
+                expRental.push({ id:c.id, name:c.name, rEndDate:rp.rEndDate, rCommunity:[rp.rCommunity, rp.rAddr && rp.rAddr !== rp.rCommunity ? rp.rAddr : ''].filter(Boolean).join(' · '), rAddr:(rp.rAddr||''), _dk:dk });
             });
         } else if (c.rEndDate && isRentalExpiring(c.rEndDate) && !_isDismissed('expire_' + c.id + '_' + c.rEndDate)) {
             // 舊資料：沒有 rProperties，退回扁平欄位
