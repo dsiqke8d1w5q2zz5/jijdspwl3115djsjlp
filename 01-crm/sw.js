@@ -1,4 +1,4 @@
-var CACHE_NAME = 'crm-v20261202income1';
+var CACHE_NAME = 'crm-v20261202bath1';
 var URLS_TO_CACHE = [
   './performance-filter.js?v=20261128perf5',
   './buyer-cost.html',
@@ -30,13 +30,13 @@ var URLS_TO_CACHE = [
   './inventory-market.css?v=20261118tabs401',
   './inventory-market-engine.js?v=20261118tabs401',
   './inventory-market.js?v=20261118tabs401',
-  './buyer-match.css?v=20261118tabs401',
-  './buyer-match-engine.js?v=20261118tabs401',
-  './buyer-demands.js?v=20261118tabs401',
+  './buyer-match.css?v=20261202bath1',
+  './buyer-match-engine.js?v=20261202bath1',
+  './buyer-demands.js?v=20261202bath1',
   './buyer-results.js?v=20261118tabs401',
   './buyer-grouping.js?v=20261118tabs401',
   './buyer-schedule.js?v=20261118tabs401',
-  './buyer-match.js?v=20261118tabs401',
+  './buyer-match.js?v=20261202bath1',
   './ui-foundation.css?v=20261005audit210',
   './responsive-layout.css?v=20261202income1',
   './detail-properties.js?v=20261130accounts1',
