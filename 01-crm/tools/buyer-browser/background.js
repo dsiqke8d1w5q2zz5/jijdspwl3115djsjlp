@@ -206,14 +206,16 @@ async function runChunk(){if(working)return;working=true;try{let {job,history={}
 async function startDailyDetailRetry(payload={}){
  if(starting)throw Error('正在建立搜尋');starting=true;
  try{
-  const saved=await BuyerStorage.get(['job','dailyJob']);if(saved.job?.status==='running')throw Error('已有搜尋進行中，請等待完成');
-  const old=saved.dailyJob||(saved.job?.kind==='auto'?saved.job:null);
+  const saved=await BuyerStorage.get(['job','dailyJob','batchBuyerJob','batchInventoryJob']);if(saved.job?.status==='running')throw Error('已有搜尋進行中，請等待完成');
+  const old=[saved.job,saved.dailyJob,saved.batchBuyerJob,saved.batchInventoryJob].find(j=>j?.id===payload.jobId);
   if(!old||old.id!==payload.jobId||old.status==='running')throw Error('報告已更新，請重新開啟後重試');
-  const issues=buildDailyReport(old).detailIssues||[],ids=new Set(issues.map(p=>p.id));
+  const selection=old.selection?.length?old.selection:old.buyerId?[{id:old.buyerId,demands:old.demands}]:[];
+  const memberId=payload.memberId?String(payload.memberId):'';if(memberId&&!selection.some(m=>String(m.id)===memberId))throw Error('此報告不包含目前對象，請更新狀態');
+  const issues=buildDailyReport({...old,selection},memberId).detailIssues||[],ids=new Set(issues.map(p=>p.id));
   const listings={...(old.listings||{}),...Object.fromEntries((old.feed?.listings||[]).map(p=>[p.id,p]))};
   const pending=Object.values(listings).filter(p=>ids.has(p.id)&&['591','sinyi','yungching'].includes(p.source)).map(p=>p.id);
   if(!pending.length)throw Error('目前沒有補讀失敗物件');
-  const now=new Date().toISOString(),job={...old,feed:old.feed||{schema:1,scanId:old.scanId||old.id,includeExcluded:true,generatedAt:old.finishedAt||old.startedAt,sources:Object.values(old.sources||{}),listings:Object.values(listings)},status:'running',listings,active:[],lastProgressAt:now,detailRetry:{pending,total:pending.length,done:0,startedAt:now}};
+  const now=new Date().toISOString(),job={...old,selection,feed:old.feed||{schema:1,scanId:old.scanId||old.id,includeExcluded:true,generatedAt:old.finishedAt||old.startedAt,sources:Object.values(old.sources||{}),listings:Object.values(listings)},status:'running',listings,active:[],lastProgressAt:now,detailRetry:{pending,total:pending.length,done:0,startedAt:now}};
   await BuyerStorage.remove('cancelledJob');await saveSearch({job});await resumeAlarm();return {jobId:job.id,total:pending.length};
  }finally{starting=false;}
 }
@@ -235,7 +237,13 @@ async function runDailyDetailRetry(job){
  for(const source of Object.values(job.sources)){source.detailFailures=Object.values(job.listings).filter(p=>p.source===source.id&&p.detailStatus==='failed'&&!BuyerMatchEngine.isParkingOnly(p)).length;source.status=source.failedPages||scopes.some(t=>t.source===source.id)?(source.status==='error'?'error':'partial'):source.detailFailures?'partial':'ok';source.coverage=String(source.coverage||'').replace(/；詳細欄位補讀失敗 \d+ 筆/g,'')+(source.detailFailures?'；詳細欄位補讀失敗 '+source.detailFailures+' 筆':'');}
  job.status=!job.error&&!scopes.length&&!Object.values(job.listings).some(p=>p.detailStatus==='failed'&&!BuyerMatchEngine.isParkingOnly(p))?'completed':'partial';
  job.feed={...job.feed,sources:Object.values(job.sources),listings:Object.values(job.listings)};job.count=job.feed.listings.length;job.listings={};
- await saveSearch({job,last:job.feed,lastError:job.status==='partial'?'部分資料仍未核實，請查看報告':null});await chrome.alarms.clear('buyer-continue');
+ const patch={job};
+ if(job.kind==='auto'){patch.last=job.feed;patch.lastError=job.status==='partial'?'部分資料仍未核實，請查看報告':null;}
+ else if(job.kind==='manual'||job.kind==='inventory'||job.kind==='batch-buyers'||job.kind==='batch-inventory'){
+  const field=job.kind==='inventory'||job.kind==='batch-inventory'?'inventoryFeeds':'manualFeeds',saved=await BuyerStorage.get(field),feeds=saved[field]||{};
+  for(const member of job.selection||[])feeds[String(member.id)]=job.feed;patch[field]=feeds;if(job.kind==='manual')patch.lastManual=job.feed;
+ }
+ await saveSearch(patch);await chrome.alarms.clear('buyer-continue');
 }
 async function retryFailed(payload,daily=false,batch=null){
  if(starting)throw Error('正在建立搜尋');starting=true;
@@ -317,7 +325,7 @@ function buildDailyReport(job,memberId=''){
  const group=inventory=>{const list=members.filter(m=>String(m.id).startsWith('inventory:')===inventory);return {total:list.length,completed:list.filter(m=>m.completed).length};};
  const sources=['yungching','sinyi','591'].map(id=>{const list=scopes.filter(t=>t.source===id);return {id,total:list.length,completed:list.filter(t=>t.status==='completed').length,failed:list.filter(t=>t.status==='failed').length,unknown:list.filter(t=>t.status==='unknown').length,pending:list.filter(t=>t.status==='pending').length,count:memberId?undefined:job.sources?.[id]?.count||0};});
  const complete=!relevantDetails.length&&scopes.length>0&&scopes.every(t=>t.status==='completed')&&(memberId||!job.error&&(job.status==='completed'||job.status==='partial'&&allDetailRows.length>0&&allDetailRows.every(p=>BuyerMatchEngine.isParkingOnly(p))));
- return {reportVersion:2,jobId:job.id,detailRetry:job.detailRetry?{done:job.detailRetry.done,total:job.detailRetry.total,startedAt:job.detailRetry.startedAt}:null,detailRetryFinishedAt:job.detailRetryFinishedAt,detailRetryTotal:job.detailRetryTotal,canRetryDetails:job.status!=='running'&&relevantDetails.length>0,status:complete?'completed':job.status==='running'?'running':'partial',startedAt:job.initialStartedAt||job.startedAt,finishedAt:job.finishedAt||job.feed?.generatedAt,lastProgressAt:job.lastProgressAt,buyers:group(false),inventory:group(true),members,sources,scopes:scopes.filter(t=>t.status!=='completed'),detailIssues:relevantDetails.map(p=>({id:p.id,title:p.title||p.id,source:p.source,url:p.url||'',reason:p.detailError||'原站資料不足，尚未確認連結有效',attemptedAt:p.detailAttemptedAt||null,attempts:p.detailAttempts??null})),canRetry:scopes.some(t=>t.status==='failed'||t.status==='pending'),error:complete?'':[job.error,relevantDetails.length?'詳細欄位補讀失敗 '+relevantDetails.length+' 筆，請查看下方「待核對物件」'+(relevantDetails.some(p=>p.detailRateLimited)?'。原站限流期間已停止補讀，請等待冷卻後再重試；不要連續執行整批搜尋。':'。可從早上報告按「重試失敗物件」只補讀這些刊登。'):''].filter(Boolean).join('；'),legacy:!job.scopeStates};
+ return {reportVersion:2,jobId:job.id,detailRetry:job.detailRetry?{done:job.detailRetry.done,total:job.detailRetry.total,startedAt:job.detailRetry.startedAt}:null,detailRetryFinishedAt:job.detailRetryFinishedAt,detailRetryTotal:job.detailRetryTotal,canRetryDetails:job.status!=='running'&&relevantDetails.length>0,status:complete?'completed':job.status==='running'?'running':'partial',startedAt:job.initialStartedAt||job.startedAt,finishedAt:job.finishedAt||job.feed?.generatedAt,lastProgressAt:job.lastProgressAt,buyers:group(false),inventory:group(true),members,sources,scopes:scopes.filter(t=>t.status!=='completed'),detailIssues:relevantDetails.map(p=>({id:p.id,title:p.title||p.id,source:p.source,url:p.url||'',reason:p.detailError||'原站資料不足，尚未確認連結有效',attemptedAt:p.detailAttemptedAt||null,attempts:p.detailAttempts??null})),canRetry:scopes.some(t=>t.status==='failed'||t.status==='pending'),error:complete?'':[job.error,relevantDetails.length?'詳細欄位補讀失敗 '+relevantDetails.length+' 筆，請查看下方「待核對物件」'+(relevantDetails.some(p=>p.detailRateLimited)?'。原站限流期間已停止補讀，請等待冷卻後再重試；不要連續執行整批搜尋。':'。可在本報告按「重試失敗物件」只補讀這些刊登。'):''].filter(Boolean).join('；'),legacy:!job.scopeStates};
 }
 
 async function startBatch(scope){if(!['buyers','inventory'].includes(scope))throw Error('搜尋類別不正確');const field=scope==='buyers'?'selection':'inventorySelection',saved=await BuyerStorage.get(field),selected=saved[field]||[];if(!selected.length)throw Error(scope==='buyers'?'尚無開啟自動配對的買方':'尚無開啟案件追蹤的庫存');return startSearch(selected.flatMap(s=>s.demands),'batch-'+scope,selected);}

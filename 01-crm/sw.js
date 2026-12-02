@@ -1,4 +1,4 @@
-var CACHE_NAME = 'crm-v20261202bath1';
+var CACHE_NAME = 'crm-v20261202retry1';
 var URLS_TO_CACHE = [
   './performance-filter.js?v=20261128perf5',
   './buyer-cost.html',
@@ -22,7 +22,7 @@ var URLS_TO_CACHE = [
   './template-archive.css?v=20261007drag289',
   './bulk-search.js?v=20261118tabs401',
   './bulk-search.css?v=20261006nav261',
-  './daily-search-report.js?v=20261118tabs401',
+  './daily-search-report.js?v=20261202retry1',
   './daily-search-report.css?v=20261118tabs401',
   './',
   './index.html','./customer-search.js?v=20261006search263',
