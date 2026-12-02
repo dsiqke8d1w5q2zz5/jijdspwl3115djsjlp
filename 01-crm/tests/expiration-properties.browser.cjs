@@ -16,6 +16,9 @@ assert.equal(await p.locator('#dashExpiringSeller .dash-item').count(),1);
 await p.evaluate(()=>{DB.find(c=>c.id==='owner').sProperties.reverse();renderDashboard();});
 assert.equal(await p.locator('#dashExpiringSeller .dash-item').count(),1);assert((await p.locator('#dashExpiringSeller').innerText()).includes('第二個地址'));
 await p.evaluate(()=>{DB.find(c=>c.id==='owner').sProperties.find(p=>p.inventoryKey==='one').contractEnd=testEnd;_getPSRecord().dismissed={};renderDashboard();});
+await p.evaluate(()=>{DB.push({id:'compact-example',name:'黃建國(代蔣易安)',types:['房東'],rProperties:[{propertyKey:'compact',rCommunity:'超級F1',rAddr:'新北市板橋區新府路126號24樓',rEndDate:testEnd}]});renderDashboard();});
+assert((await p.locator('#dashExpiringRental').innerText()).includes('超級F1'));
+assert(!(await p.locator('#dashExpiringRental').innerText()).includes('126號'));
 for(const width of [1440,780,390]){await p.setViewportSize({width,height:1000});assert(await p.locator('#dashExpiringSeller').evaluate(e=>e.scrollWidth<=e.clientWidth+8));await p.screenshot({path:path.join('tmp','expiration-'+width+'.png')});}
 console.log('PASS: separate properties, no legacy duplicate, archived excluded, independent completion after reorder, rental missing date, 3 widths');
 }finally{await b.close();}})().catch(e=>{console.error(e);process.exit(1)});

@@ -4119,6 +4119,19 @@ function renderDashboard() {
         }).join('') : '<div class="dash-empty">'+emptyMsg+'</div>';
     }
     // 庫存合約即將到期（15天內）— 多物件逐筆提醒；僅舊資料使用主欄位
+    function expirationLabel(property, properties, rental) {
+        var nameField = rental ? 'rCommunity' : 'community';
+        var addressField = rental ? 'rAddr' : 'addr';
+        var name = property[nameField] || '';
+        var address = property[addressField] || '';
+        var shortAddress = typeof compactPropertyAddress === 'function' ? compactPropertyAddress(address) || address : address;
+        var sameName = properties.filter(function(p) { return p && !p._deleted && !p.archived && !p.spArchived && p[nameField] === name; }).length > 1;
+        if (sameName && properties.some(function(p) {
+            return p && p !== property && p[nameField] === name && p[addressField] !== address &&
+                typeof compactPropertyAddress === 'function' && compactPropertyAddress(p[addressField]) === shortAddress;
+        })) shortAddress = address.replace(/^(?:臺北市|台北市|新北市|桃園市|臺中市|台中市|臺南市|台南市|高雄市)/, '');
+        return name ? name + (sameName && shortAddress ? ' · ' + shortAddress : '') : shortAddress || '未命名物件';
+    }
     var expSeller = [];
     DB.forEach(function(c) {
         if (c._system || c._deleted || c.archived || !hasType(c,'庫存屋主')) return;
@@ -4133,7 +4146,7 @@ function renderDashboard() {
                 if (daysUntilExpire(sp.contractEnd) > 15) return;
                 var dk = 'expire_property_' + encodeURIComponent(JSON.stringify([c.id, 'seller', sp.propertyKey || sp.inventoryKey || [sp.community || '', sp.addr || ''], sp.contractEnd])).replace(/'/g, '%27');
                 if (_isDismissed(dk)) return;
-                expSeller.push({ id:c.id, name:c.name, contractEnd:sp.contractEnd, info:[sp.community, sp.addr && sp.addr !== sp.community ? sp.addr : ''].filter(Boolean).join(' · '), _dk:dk });
+                expSeller.push({ id:c.id, name:c.name, contractEnd:sp.contractEnd, info:expirationLabel(sp, c.sProperties, false), _dk:dk });
             });
         }
     });
@@ -4150,7 +4163,7 @@ function renderDashboard() {
                 if (!rp || rp._deleted || rp.archived || !isRentalExpiring(rp.rEndDate)) return;
                 var dk = 'expire_property_' + encodeURIComponent(JSON.stringify([c.id, 'rental', rp.propertyKey || [rp.rCommunity || '', rp.rAddr || ''], rp.rEndDate])).replace(/'/g, '%27');
                 if (_isDismissed(dk)) return;
-                expRental.push({ id:c.id, name:c.name, rEndDate:rp.rEndDate, rCommunity:[rp.rCommunity, rp.rAddr && rp.rAddr !== rp.rCommunity ? rp.rAddr : ''].filter(Boolean).join(' · '), rAddr:(rp.rAddr||''), _dk:dk });
+                expRental.push({ id:c.id, name:c.name, rEndDate:rp.rEndDate, rCommunity:expirationLabel(rp, rps, true), rAddr:(rp.rAddr||''), _dk:dk });
             });
         } else if (c.rEndDate && isRentalExpiring(c.rEndDate) && !_isDismissed('expire_' + c.id + '_' + c.rEndDate)) {
             // 舊資料：沒有 rProperties，退回扁平欄位
