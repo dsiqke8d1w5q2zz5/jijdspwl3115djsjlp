@@ -1,0 +1,4 @@
+const assert=require('assert/strict'),fs=require('fs'),{split}=require('../tools/buyer-feed/split-feed.cjs');
+const source=JSON.parse(fs.readFileSync('01-crm/data/buyer-feed.json','utf8')),files=split(source),buyers=files['buyer-listings.json'],official=files['inventory-transactions.json'];
+assert.deepEqual({...buyers,inventoryTransactions:official},source);assert.deepEqual(buyers.listings,source.listings);assert.deepEqual(official,source.inventoryTransactions);assert(!('inventoryTransactions' in buyers));assert.throws(()=>split({schema:1,listings:[]}));assert.throws(()=>split({...source,inventoryTransactions:{schema:2}}));assert.deepEqual(split({...buyers}),{'buyer-listings.json':buyers});
+console.log('PASS lossless split and validation; bytes',JSON.stringify(source).length,'=>',JSON.stringify(buyers).length,'buyer /',JSON.stringify(official).length,'official');

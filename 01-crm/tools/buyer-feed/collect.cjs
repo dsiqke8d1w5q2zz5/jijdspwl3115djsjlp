@@ -24,4 +24,7 @@ async function collect(){const now=new Date().toISOString();let old={listings:[]
  if(!sources.some(s=>s.id==='leju'))sources.push({id:'leju',status:'manual',checkedAt:now,pages:0,count:0,reason:'公開頁面回覆 HTTP 403，請至原站查看',coverage:'尚未自動取得'});
  const feed={schema:1,generatedAt:now,inventoryTransactions,coverage:'台北市、新北市公開搜尋首批物件，非全站完整清單；未出現在本次搜尋不代表已下架。',sources,listings:[...items.values()]};fs.mkdirSync(path.dirname(OUT),{recursive:true});fs.writeFileSync(OUT,JSON.stringify(feed));console.log('saved',feed.listings.length,'unique listings');if(!sources.some(s=>s.status==='ok'||s.status==='partial'))process.exitCode=1;return feed;
 }
-module.exports={parse591,parseSinyi,parseYungching,literal,nuxt,collect};if(require.main===module)collect().catch(e=>{console.error(e.message);process.exitCode=1;});
+module.exports={parse591,parseSinyi,parseYungching,literal,nuxt,collect};if(require.main===module)collect().catch(e=>{console.error(e.message);process.exitCode=1;}).finally(()=>{
+ // The existing workflow commits the feed after collection, including these staged derived files.
+ if(process.env.GITHUB_ACTIONS==='true'&&!process.env.BUYER_FEED_OUTPUT){const feed=JSON.parse(fs.readFileSync(OUT,'utf8'));require('./split-feed.cjs').write(feed,path.dirname(OUT));require('child_process').execFileSync('git',['add','--','01-crm/data/buyer-listings.json','01-crm/data/inventory-transactions.json'],{cwd:path.resolve(ROOT,'..'),stdio:'pipe'});}
+}).catch(e=>{console.error('Derived feed publish failed:',e.message);process.exitCode=1;});
