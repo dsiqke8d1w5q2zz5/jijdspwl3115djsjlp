@@ -32,7 +32,10 @@ function applyFeed(s,c,feed,observedAt){const at=feed.generatedAt||observedAt,ds
 // a source may correct a field without changing its batch timestamp.
 const appliedInputs=new Map();let appliedBytes=0;
 function forgetInput(key){const old=appliedInputs.get(key);if(old){appliedBytes-=key.length*2;appliedInputs.delete(key);}}
-function ingest(c,feed){const id=String(c.id),scope=root.BuyerMatchEngine.searchScope(c.bDemands?.length?c.bDemands:[c]),key=JSON.stringify([id,scope]),serialized=JSON.stringify(feed);
+function ingest(c,feed){
+ // Inventory transaction history is not part of a buyer feed. Never clone/serialize it per buyer.
+ feed=Object.fromEntries(['generatedAt','searchScopes','incremental','sources','listings','includeExcluded'].filter(k=>k in feed).map(k=>[k,feed[k]]));
+ const id=String(c.id),scope=root.BuyerMatchEngine.searchScope(c.bDemands?.length?c.bDemands:[c]),key=JSON.stringify([id,scope]),serialized=JSON.stringify(feed);
  if(!failure&&appliedInputs.get(serialized)?.has(key))return null;
  const input=structuredClone(feed),buyer={id:c.id,bDemands:structuredClone(c.bDemands?.length?c.bDemands:[c])},at=new Date().toISOString(),apply=s=>applyFeed(s,buyer,input,at);rowCache.delete(id);const s=apply(state(id));
  if(serialized.length*2<=64*1024*1024){if(!appliedInputs.has(serialized)){appliedInputs.set(serialized,new Set());appliedBytes+=serialized.length*2;}appliedInputs.get(serialized).add(key);while(appliedBytes>64*1024*1024||appliedInputs.size>32)forgetInput(appliedInputs.keys().next().value);}
