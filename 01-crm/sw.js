@@ -1,5 +1,6 @@
-var CACHE_NAME = 'crm-v20261203lag1';
+var CACHE_NAME = 'crm-v20261203scope1';
 var URLS_TO_CACHE = [
+  './inventory-feed-scope.js?v=20261203scope1',
   './customer-storage-worker.js',
   './performance-filter.js?v=20261128perf5',
   './buyer-cost.html',
@@ -30,7 +31,7 @@ var URLS_TO_CACHE = [
   './seller-layout.js?v=20261118tabs401',
   './inventory-market.css?v=20261118tabs401',
   './inventory-market-engine.js?v=20261118tabs401',
-  './inventory-market.js?v=20261118tabs401',
+  './inventory-market.js?v=20261203scope1',
   './buyer-match.css?v=20261202bath1',
   './buyer-match-engine.js?v=20261202bath1',
   './buyer-demands.js?v=20261202bath1',
