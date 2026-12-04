@@ -1,4 +1,4 @@
-var CACHE_NAME = 'crm-v20261204fast1';
+var CACHE_NAME = 'crm-v20261204stages1';
 var URLS_TO_CACHE = [
   './inventory-feed-scope.js?v=20261203scope1',
   './customer-storage-worker.js',
@@ -22,8 +22,8 @@ var URLS_TO_CACHE = [
   './daily-search-notice.css?v=20261118tabs401',
   './template-archive.js?v=20261007drag289',
   './template-archive.css?v=20261007drag289',
-  './bulk-search.js?v=20261204fast1',
-  './bulk-search.css?v=20261204fast1',
+  './bulk-search.js?v=20261204stages1',
+  './bulk-search.css?v=20261204stages1',
   './daily-search-report.js?v=20261202retry1',
   './daily-search-report.css?v=20261118tabs401',
   './',
@@ -31,14 +31,14 @@ var URLS_TO_CACHE = [
   './seller-layout.js?v=20261118tabs401',
   './inventory-market.css?v=20261118tabs401',
   './inventory-market-engine.js?v=20261118tabs401',
-  './inventory-market.js?v=20261203smooth1',
+  './inventory-market.js?v=20261204stages1',
   './buyer-match.css?v=20261202bath1',
   './buyer-match-engine.js?v=20261202bath1',
   './buyer-demands.js?v=20261202bath1',
   './buyer-results.js?v=20261203lag1',
   './buyer-grouping.js?v=20261118tabs401',
   './buyer-schedule.js?v=20261118tabs401',
-  './buyer-match.js?v=20261203smooth1',
+  './buyer-match.js?v=20261204stages1',
   './ui-foundation.css?v=20261005audit210',
   './responsive-layout.css?v=20261202income1',
   './detail-properties.js?v=20261130accounts1',
