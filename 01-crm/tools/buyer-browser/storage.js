@@ -4,6 +4,7 @@ let connection;
 const large=new Set(['memberReports','job','dailyJob','batchBuyerJob','batchInventoryJob','history','last','lastManual','manualFeeds','inventoryFeeds','detailCache','searchDetails_sinyi','searchDetails_yungching']);
 const db=()=>connection||(connection=new Promise((resolve,reject)=>{const r=indexedDB.open('buyer-helper-data',1);r.onupgradeneeded=()=>r.result.createObjectStore('state');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);}));
 async function get(keys){
+if(keys===null)return chrome.storage.local.get(null);
 keys=Array.isArray(keys)?keys:[keys];const big=keys.filter(k=>large.has(k)),small=keys.filter(k=>!large.has(k));
 if(!big.length)return chrome.storage.local.get(keys);
 const d=await db(),out={};
