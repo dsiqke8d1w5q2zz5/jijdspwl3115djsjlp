@@ -1,4 +1,4 @@
-var CACHE_NAME = 'crm-v20261204stages1';
+var CACHE_NAME = 'crm-v20261205stop1';
 var URLS_TO_CACHE = [
   './inventory-feed-scope.js?v=20261203scope1',
   './customer-storage-worker.js',
@@ -18,7 +18,7 @@ var URLS_TO_CACHE = [
   './dashboard-actions.css?v=20261118tabs401',
   './common-tools.js?v=20261121buyer-icon',
   './common-tools.css?v=20261007instant283',
-  './daily-search-notice.js?v=20261118tabs401',
+  './daily-search-notice.js?v=20261205stop1',
   './daily-search-notice.css?v=20261118tabs401',
   './template-archive.js?v=20261007drag289',
   './template-archive.css?v=20261007drag289',
