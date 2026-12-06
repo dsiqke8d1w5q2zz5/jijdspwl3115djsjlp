@@ -227,7 +227,7 @@ async function pollAutomaticResultsImpl(options){
  const signature=JSON.stringify(selected.map(c=>[c.id,demands(c)]));if(signature!==automaticSelection){automaticRevision=undefined;automaticJob=undefined;automaticSelection=signature;}
  try{
   await BuyerResults.ready(selected.map(c=>c.id));
-  if(Date.now()-lastCloudPoll>15*60000){
+  if(!options.report&&Date.now()-lastCloudPoll>15*60000){
    try{
     const response=await fetch('./data/buyer-listings.json',{cache:'no-store',signal:AbortSignal.timeout(15000)});
     if(response.ok){const data=await response.json();if(data.schema===1&&Array.isArray(data.listings)&&Array.isArray(data.sources)){await runAutomaticBatch(selected,data);lastCloudPoll=Date.now();}}
