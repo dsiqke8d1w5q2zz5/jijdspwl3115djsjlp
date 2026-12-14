@@ -62,7 +62,7 @@ function apply(previous,config,feed,now=new Date().toISOString()){
    if(p.kind==='transaction')p.publishedObservedAt=[old?.publishedObservedAt,p.publishedObservedAt].filter(x=>time(x)>0).sort((a,b)=>time(a)-time(b))[0]||p.publishedObservedAt;
    s.records[p.id]=p;
   }
-  if(source.status==='ok'&&!feed.incremental&&!['moi','moi-presale'].includes(source.id)&&feed.scanId){
+  if(source.status==='ok'&&(!feed.incremental||source.fullCoverage===true)&&!['moi','moi-presale'].includes(source.id)&&feed.scanId){
    s.scans||={};const stamp=time(feed.generatedAt),previousScan=s.scans[source.id];
    if(stamp>time(previousScan?.at)&&feed.scanId!==previousScan?.id){
     const present=new Set(rows.map(p=>p.id));

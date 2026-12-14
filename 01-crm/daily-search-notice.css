@@ -14,3 +14,5 @@
 .daily-report-issue-content:has(.ds-detail-issues){max-height:42dvh}.daily-report-issue-content>.ds-detail-issues:first-child{margin-top:6px}
 
 .daily-notice [data-retry-details]{background:#193b56;color:#fff;border-color:#193b56}
+
+.daily-notice-report .ds-performance{flex:none;max-height:24dvh;overflow:auto;font-size:13px;overflow-wrap:anywhere}.daily-notice-report .ds-performance p{margin:4px 0}

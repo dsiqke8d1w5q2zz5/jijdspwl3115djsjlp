@@ -1,7 +1,7 @@
 // Large jobs and history belong in IndexedDB rather than chrome.storage.local's small quota.
 (function(){
 let connection;
-const large=new Set(['memberReports','job','dailyJob','batchBuyerJob','batchInventoryJob','history','last','lastManual','manualFeeds','inventoryFeeds','detailCache','searchDetails_sinyi','searchDetails_yungching']);
+const large=new Set(['memberReports','job','dailyJob','batchBuyerJob','batchInventoryJob','history','last','lastManual','manualFeeds','inventoryFeeds','detailCache','searchDetails_sinyi','searchDetails_yungching','fullScanCoverage']);
 const db=()=>connection||(connection=new Promise((resolve,reject)=>{const r=indexedDB.open('buyer-helper-data',1);r.onupgradeneeded=()=>r.result.createObjectStore('state');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);}));
 async function get(keys){
 if(keys===null)return chrome.storage.local.get(null);
