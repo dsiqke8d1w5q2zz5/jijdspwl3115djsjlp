@@ -1,4 +1,4 @@
-var CACHE_NAME = 'crm-v20261220timing';
+var CACHE_NAME = 'crm-v20261220rerun';
 var URLS_TO_CACHE = [
   './buyer-import-worker.js?v=20261220history',
   './inventory-feed-scope.js?v=20261203scope1',
@@ -19,7 +19,7 @@ var URLS_TO_CACHE = [
   './dashboard-actions.css?v=20261118tabs401',
   './common-tools.js?v=20261121buyer-icon',
   './common-tools.css?v=20261007instant283',
-  './daily-search-notice.js?v=20261220history',
+  './daily-search-notice.js?v=20261220rerun',
   './daily-search-notice.css?v=20261220history',
   './template-archive.js?v=20261007drag289',
   './template-archive.css?v=20261007drag289',
