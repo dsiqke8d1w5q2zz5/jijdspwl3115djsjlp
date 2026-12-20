@@ -31,7 +31,9 @@ function changes(day,selected,pending=false){
  const groups=[['買方配案',[]],['物件追蹤',[]]];
  for(const c of (typeof DB!=='undefined'?DB:[])){if(c._deleted||c.archived)continue;const items=new Map();
  for(const row of [...(c.schedules||[]).filter(x=>typeof isAutomaticSearchReminder==='function'&&isAutomaticSearchReminder(x)),...(c.searchReportEvents||[])]){if(row.date!==day||row._deleted)continue;const old=items.get(row.id);items.set(row.id,{...old,...row,marketEvents:{...old?.marketEvents,...row.marketEvents},matchEvents:{...old?.matchEvents,...row.matchEvents}});}
- for(const row of items.values()){const inventory=String(row.id).startsWith('inventory-watch:'),events=Object.fromEntries(Object.entries((inventory?row.marketEvents:row.matchEvents)||{}).filter(([id])=>!c.searchReportSuppressions?.[id])),counts={};for(const kind of Object.values(events))counts[kind]=(counts[kind]||0)+1;
+ for(const row of items.values()){const inventory=String(row.id).startsWith('inventory-watch:');
+ if(!inventory&&(c.buyerMatching?.auto!==true||!hasType(c,'經營買方')))continue;
+ const events=Object.fromEntries(Object.entries((inventory?row.marketEvents:row.matchEvents)||{}).filter(([id])=>!c.searchReportSuppressions?.[id])),counts={};for(const kind of Object.values(events))counts[kind]=(counts[kind]||0)+1;
  const reviewId=JSON.stringify([String(c.id),row.id]),signature=JSON.stringify(Object.entries(events).sort(([a],[b])=>a.localeCompare(b))),isReviewed=reviewCovers(savedReviews[reviewId],events);
  const labels={New:'首次收錄',部分新上市:'新增刊登',疑似重刊:'疑似重刊',Down:'降價',已下架:isReviewed?'已下架':'新下架',其中一筆已下架:isReviewed?'部分刊登下架':'部分新下架',成交:'新公布成交',成交更正:'成交更正',重新上架:'重新上架'};
  const ordered=Object.entries(counts).sort(([a],[b])=>changePriority(a)-changePriority(b));const badges=ordered.map(([kind,n])=>{const tone=kind==='New'||kind==='部分新上市'||kind==='疑似重刊'||kind==='重新上架'?'new':kind==='Down'?'price':/下架/.test(kind)?'off':'trade';return '<span data-change-event="'+esc(kind)+'" class="daily-change-badge daily-change-'+tone+'">'+esc(labels[kind]||kind)+' <b>'+n+'</b> 筆</span>';}).join('');if(badges)groups[inventory?1:0][1].push({isReviewed,priority:Math.min(...ordered.map(([kind])=>changePriority(kind))),html:'<li class="daily-change-item'+(isReviewed?' daily-change-reviewed':'')+'"><button type="button" class="daily-change-row" data-change-client="'+esc(c.id)+'" data-change-record="'+esc(row.id)+'" data-change-kind="'+(inventory?'inventory':'buyers')+'"><b class="daily-change-name">'+esc(c.sName||c.name||'')+'</b><span class="daily-change-property">'+esc(row.propertyRef?.label||'')+'</span><span class="daily-change-badges">'+badges+'</span><span class="daily-change-arrow" aria-hidden="true">›</span></button><button type="button" class="daily-add-schedule" data-schedule-client="'+esc(c.id)+'" data-schedule-record="'+esc(row.id)+'" '+((c.schedules||[]).some(x=>!x._deleted&&x.sourceReportKey===row.id)?'disabled':'')+'>'+((c.schedules||[]).some(x=>!x._deleted&&x.sourceReportKey===row.id)?'已加入':'加入行程')+'</button><button type="button" class="daily-review" data-review-key="'+esc(reviewId)+'" data-review-signature="'+esc(signature)+'" aria-pressed="'+isReviewed+'" title="'+(isReviewed?'撤回已看標記':'標記已看')+'">'+(isReviewed?'撤回':'✓ 已看')+'</button></li>'});}}
@@ -92,7 +94,7 @@ function bindFullScan(view){
   others.forEach(b=>b.disabled=true);
   btn.textContent='啟動中…';
   try{
-   await request('dailyRun',{fullScan:true});
+   await window.BuyerMatching?.prepareBulk?.();await window.InventoryMarket?.prepareBulk?.();await request('dailyRun',{fullScan:true});
    if(view.open&&dialog===view){view.close();await open();}
   }catch(err){
    const message=view.querySelector('[data-scan-error],[data-error]');
