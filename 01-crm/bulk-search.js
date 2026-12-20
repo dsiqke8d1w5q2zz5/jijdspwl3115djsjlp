@@ -9,7 +9,7 @@ function render(data){latest[data.scope]=data;const b=document.querySelector('[d
 // Result import must not hold the navigation/launch lock. Only one import per scope runs.
 function importResults(kind,data){const version=data.id+'|'+(data.report?.resultVersion||0)+'|'+data.report?.status;if(!data.report||data.report.status==='running'&&!data.report.availableCount||imported[kind]===version||importing[kind])return;
  const work=Promise.resolve().then(()=>kind==='buyers'?BuyerMatching.refreshBulkResults():InventoryMarket.tick());importing[kind]=work;
- work.then(()=>{imported[kind]=version;},e=>{window.showToast?.('搜尋結果匯入未完成：'+e.message,'error');}).finally(()=>{if(importing[kind]===work)delete importing[kind];});
+ work.then(()=>{imported[kind]=version;},e=>{window.showToast?.('搜尋結果匯入未完成：'+e.message,'error');}).finally(()=>{if(importing[kind]===work){delete importing[kind];if(latest[kind]&&latest[kind]!==data)importResults(kind,latest[kind]);}});
 }
 async function refresh(kind){const response=await request('batchStatus',{scope:kind,revision:latest[kind]?.revision}),data=response.unchanged?latest[kind]:response;render(data);importResults(kind,data);return data;}
 
