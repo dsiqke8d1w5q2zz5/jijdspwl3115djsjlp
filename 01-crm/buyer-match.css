@@ -145,3 +145,11 @@ dialog.bm-confirm-dialog{position:fixed;inset:0;margin:auto;width:min(480px,calc
 .bm-link-review{display:grid;gap:10px;margin:12px 0;overflow-wrap:anywhere}.bm-link-review label{display:flex;align-items:flex-start;gap:8px;line-height:1.6}.bm-link-review input{flex:none;margin-top:6px}.bm-confirm-dialog button:disabled{opacity:.45;cursor:not-allowed}
 
 #fModal .bd-grid .bd-number{min-width:0}#fModal .bd-grid .bd-number input{flex:1;width:0;min-width:0}
+
+/* Shared price disclosures in buyer and inventory results. */
+.crm-price-history,.crm-related-listing{box-sizing:border-box;min-width:0;max-width:100%;flex-basis:100%;font:400 13px/1.6 system-ui;color:#475d73;overflow-wrap:anywhere;text-align:left;white-space:normal}
+.crm-price-history>summary{cursor:pointer;color:#165d82;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+.crm-price-history>summary:focus-visible{outline:2px solid #196d98;outline-offset:2px}
+.crm-price-history ol{margin:4px 0;padding:0 0 0 24px;font-variant-numeric:tabular-nums}
+.crm-price-history li{padding-inline-start:2px}
+.bm-row-panel>.crm-price-history,.bm-row-panel>.crm-related-listing{grid-column:1/-1}

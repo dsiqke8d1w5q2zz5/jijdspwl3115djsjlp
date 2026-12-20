@@ -12,7 +12,7 @@ function facts(p){
  const floor=floorEngine.floorRange(p)||(door&&floorEngine.floorRange({floorText:section(door[1].toUpperCase())}));
  const unit=door?.[2]||norm(p.floorText).match(/^(?:B?\d+)(?:樓|F)之([A-Z0-9]+)(?:\/|$)/i)?.[1]||'';
  const total=num(p.totalFloors)||num(norm(p.floorText).match(/\/(\d+)(?:樓|F)?$/i)?.[1]);
- return {unit:unit.toUpperCase(),total:total>0?total:null,city,district,road,section:section(tail.match(/^([一二三四五六七八九十\d]+)段/)?.[1]),lane:tail.match(/(\d+)巷/)?.[1]||'',alley:tail.match(/(\d+)弄/)?.[1]||'',number:(tail.match(/(\d+(?:(?:之|-)\d+)*)號(?:之(\d+))?/)?.slice(1).filter(Boolean).join('-')||'').replaceAll('之','-'),community:norm(p.community),area:num(p.area),floor:floor?JSON.stringify(floor):null,age:num(p.age),price:num(p.price),rooms:num(p.rooms)};
+ return {main:num(p.mainArea),photo:photoKey(p.image),unit:unit.toUpperCase(),total:total>0?total:null,city,district,road,section:section(tail.match(/^([一二三四五六七八九十\d]+)段/)?.[1]),lane:tail.match(/(\d+)巷/)?.[1]||'',alley:tail.match(/(\d+)弄/)?.[1]||'',number:(tail.match(/(\d+(?:(?:之|-)\d+)*)號(?:之(\d+))?/)?.slice(1).filter(Boolean).join('-')||'').replaceAll('之','-'),community:norm(p.community),area:num(p.area),floor:floor?JSON.stringify(floor):null,age:num(p.age),price:num(p.price),rooms:num(p.rooms)};
 }
 function same(a,b){return sameFacts(facts(a),facts(b));}
 function sameFacts(x,y){if(!x.city||!x.district||x.city!==y.city||x.district!==y.district)return false;
@@ -20,6 +20,7 @@ function sameFacts(x,y){if(!x.city||!x.district||x.city!==y.city||x.district!==y
  if(!((x.road&&x.road===y.road)||(x.community&&x.community===y.community)))return false;
  if(['section','lane','alley','number','unit','total'].some(k=>x[k]&&y[k]&&x[k]!==y[k]))return false;
  if(x.floor!==null&&y.floor!==null&&x.floor!==y.floor)return false;
+ if(x.main>0&&y.main>0&&Math.abs(x.main-y.main)>0.5)return false;
  if(!(['area','price'].every(k=>x[k]!==null&&y[k]!==null)&&x.area>0&&y.area>0&&x.price>0&&x.price===y.price&&Math.abs(x.area-y.area)<=0.30000001))return false;
  if(x.age!==null&&y.age!==null)return Math.abs(x.age-y.age)<=1;
  // Missing age needs a known, matching floor and no known room conflict.
@@ -46,7 +47,71 @@ function group(rows,separate=[]){
  }
  return groups.sort((a,b)=>positions.get(a[0])-positions.get(b[0]));
 }
+function photoKey(value){
+ if(!value)return "";
+ try{
+  const u=new URL(value);
+  if(!/^https:$/.test(u.protocol)||/placeholder|default|no[-_]?image|logo|watermark/i.test(u.pathname))return '';
+  const path=u.pathname.split('!')[0];
+  if(path.length<12)return '';
+  return /^img\d*\.591\.com\.tw$/.test(u.hostname)?'591:'+path:u.origin+path+u.search;
+ }catch{return '';}
+}
+function strongEvidence(a,b){
+ if(!a.floor||a.floor!==b.floor||!a.area||!b.area||Math.abs(a.area-b.area)>0.05)return false;
+ if(!sameFacts({...a,price:1},{...b,price:1}))return false;
+ if(a.rooms!=null&&b.rooms!=null&&a.rooms!==b.rooms)return false;
+ if(a.main&&b.main&&Math.abs(a.main-b.main)>0.1)return false;
+ const exactDoor=a.road&&a.road===b.road&&a.number&&a.number===b.number&&a.unit&&a.unit===b.unit&&a.section===b.section&&a.lane===b.lane&&a.alley===b.alley;
+ return !!(exactDoor||(a.photo&&a.photo===b.photo&&a.community&&a.community===b.community&&a.rooms!=null&&a.rooms===b.rooms));
+}
+// Link history without combining two agents' asking prices or changing their IDs.
+function lineage(rows,separate=[],first=p=>Date.parse(p.firstMatchedAt||p.firstSeenAt||p.seenAt)||0){
+ const links=new Map(),blocked=new Set(separate),buckets=new Map();
+ const ordered=rows.filter(p=>p.kind!=='transaction'&&!blocked.has(p.id)).map(p=>({p,f:facts(p),at:first(p)})).filter(x=>x.at).sort((a,b)=>a.at-b.at||String(a.p.id).localeCompare(String(b.p.id)));
+ for(const row of ordered){
+  const {p,f,at}=row;
+  if(!f.city||!f.district||!f.area)continue;
+  const key=JSON.stringify([f.city,f.district,Math.floor(f.area)]);
+  const pool=buckets.get(key)||[];
+  const candidates=[];
+  for(const k of new Set([Math.floor(f.area-.301),Math.floor(f.area),Math.floor(f.area+.301)])){
+   for(const other of buckets.get(JSON.stringify([f.city,f.district,k]))||[]){
+    if(other.at>=at||other.p.id===p.id)continue;
+    const strong=strongEvidence(f,other.f);
+    if(!strong&&!sameFacts(f,other.f))continue;
+    const off=['off','unavailable'].includes(other.p.availability);
+    const ended=Date.parse(other.p.offConfirmedAt||other.p.linkCheckedAt||other.p.detailCheckedAt)||0;
+    if(off&&(!strong||!ended||ended>at))continue;
+    candidates.push({p:other.p,at:other.at,strong,off:off&&ended>0&&ended<=at});
+   }
+  }
+  if(candidates.length){
+   const active=candidates.filter(x=>!x.off),choice=(active.length?active:candidates).sort((x,y)=>Number(y.strong)-Number(x.strong)||y.at-x.at)[0];
+   links.set(p.id,{kind:active.length?'部分新上市':'疑似重刊',prior:choice.strong&&candidates.filter(x=>x.strong).length===1?choice.p:null});
+  }
+  pool.push(row);buckets.set(key,pool);
+ }
+ return links;
+}
+function priceSummary(p){
+ const events=(p.priceEvents||[]).filter(e=>e.from>0&&e.to>0&&e.from!==e.to);
+ const initial=Number(p.initialAsk||events[0]?.from||p.priceBeforeDrop||p.lastKnownPrice||p.price);
+ const current=Number(p.price);
+ if(!(initial>0&&current>0))return '';
+ const money=n=>Number(n).toLocaleString('zh-TW',{maximumFractionDigits:2});
+ const net=initial-current;
+ return '首次記錄 '+money(initial)+' 萬 · 現價 '+money(current)+' 萬'+(net?' · 累計'+(net>0?'降':'漲')+money(Math.abs(net))+' 萬（'+(Math.abs(net)*100/initial).toFixed(1)+'%）':'');
+}
+function priceDetails(p){
+ const lines=(p.priceEvents||[]).filter(e=>e.from>0&&e.to>0&&e.from!==e.to).slice().reverse().map(e=>{
+  const t=Date.parse(e.at);
+  const date=Number.isFinite(t)?new Date(t).toLocaleDateString('zh-TW',{timeZone:'Asia/Taipei'}):'日期待確認';
+  return '<li>'+date+'　'+Number(e.from).toLocaleString('zh-TW')+' → '+Number(e.to).toLocaleString('zh-TW')+' 萬</li>';
+ });
+ return lines.length?'<details class="crm-price-history"><summary>'+(priceSummary(p)||'歷次開價（目前價格待確認）')+'</summary><ol>'+lines.join('')+'</ol></details>':'';
+}
 function sortValue(p,field){const area=num(p.area),price=num(p.price);if(field==='unit')return area>0&&price>0?price/area:null;const value=num(p[field]);return value!==null&&(field==='age'?value>=0:value>0)?value:null;}
 function sortGroups(groups,order,ack){const [field,direction]=String(order).split(':'),numeric=['area','price','unit','age'].includes(field)&&['asc','desc'].includes(direction);return groups.map((g,i)=>({g,i,v:numeric?sortValue(g[0].p,field):null,fresh:ack!==undefined&&g.some(({p})=>Date.parse(p.firstMatchedAt)>ack||(Date.parse(p.priceDroppedAt)>ack&&p.priceBeforeDrop>p.price))})).sort((a,b)=>Number(b.fresh)-Number(a.fresh)||(numeric?(a.v===null?(b.v===null?a.i-b.i:1):b.v===null?-1:(a.v-b.v)*(direction==='asc'?1:-1)||a.i-b.i):a.i-b.i)).map(x=>x.g);}
-const api={same,group,warnings,sortValue,sortGroups};if(typeof module!=='undefined')module.exports=api;root.BuyerGrouping=api;
+const api={lineage,priceSummary,priceDetails,same,group,warnings,sortValue,sortGroups};if(typeof module!=='undefined')module.exports=api;root.BuyerGrouping=api;
 })(typeof window==='undefined'?globalThis:window);

@@ -51,7 +51,7 @@ function apply(previous,config,feed,now=new Date().toISOString()){
  const s=structuredClone(previous||{records:{},baselines:{},events:[],ack:0});s.records||={};s.baselines||={};s.events||=[];s.candidates||={};feed={...feed,listings:(feed.listings||[]).map(p=>p.kind==='transaction'?p:matchEngine.mergeListingFields(s.records[p.id]||s.candidates[p.id],p,p.seenAt||feed.generatedAt||now))};if(config.enabled!==false)for(const p of feed.listings||[]){const source=feed.sources?.find(x=>x.id===p.source);if(!['ok','partial'].includes(source?.status))continue;if(candidate(config,p)){const prior=s.candidates[p.id];if(!prior||time(p.seenAt||feed.generatedAt)>=time(prior.seenAt))s.candidates[p.id]={...p,seenAt:p.seenAt||feed.generatedAt||now};}else delete s.candidates[p.id];}for(const id of Object.keys(s.candidates))if(!candidate(config,s.candidates[id]))delete s.candidates[id];const own=new Set(config.ownIds||[]),incoming=(feed.listings||[]).filter(p=>p.id&&!excluded(config,p)&&matches(config,p)),sources=feed.sources||[];
  for(const source of sources){if(!['ok','partial'].includes(source.status)||(['moi','moi-presale'].includes(source.id)?config.transactionsEnabled===false:config.enabled===false))continue;const rows=incoming.filter(p=>p.source===source.id),initialized=!!s.baselines[source.id];
   for(const raw of rows){const p={...raw,...(config.buildingDecisions?.[raw.id]?.same?{matchNote:'已人工確認同棟'}:config.mode!=='road'&&!raw.community?{matchNote:'建案名稱待確認'}:{}),seenAt:raw.seenAt||feed.generatedAt||now},old=s.records[p.id];if(old&&(time(p.seenAt)<time(old.seenAt)||(old.availability&&old.availability!=='active'&&time(p.seenAt)<=time(s.scans?.[source.id]?.at))))continue;
-   const previousPrice=old?.price>0?old.price:old?.lastKnownPrice;if(p.kind!=='transaction')p.lastKnownPrice=p.price>0?p.price:previousPrice;
+   const previousPrice=old?.price>0?old.price:old?.lastKnownPrice;if(p.kind!=='transaction')Object.assign(p,matchEngine.quoteHistory(old,p,p.seenAt||now));
    const duplicate=!old&&p.kind!=='transaction'&&Object.values(s.records).some(q=>q.kind!=='transaction'&&root.BuyerGrouping?.same(p,q));
    let kind='';if(initialized){if(!old)kind=p.kind==='transaction'?'成交':duplicate?'部分新上市':'New';else if(old&&p.kind==='transaction'&&['price','area','address','tradeDate','floorText','type','community','unit','termination','notes','parkingPrice','parkingArea'].some(field=>JSON.stringify(p[field]??null)!==JSON.stringify(old[field]??null)))kind='成交更正';else if(old&&p.kind!=='transaction'&&p.price>0&&previousPrice>0&&p.price<previousPrice)kind='Down';}
    if(old?.availability==='off'&&p.kind!=='transaction'){kind='';p.recheckOff=raw.availability!=='unavailable'&&time(p.seenAt)>time(old.linkCheckedAt);p.offConfirmedAt=old.offConfirmedAt||old.linkCheckedAt;}
@@ -147,28 +147,35 @@ function cleanLegacyOff(state){
 function changeRelevant(event){return !/下架/.test(event.kind);}
 
 function day(at){const d=new Date(at);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function eventRelevant(config,event,p){if(!p||excluded(config,p)||!matches(config,p))return false;if(p.kind==='transaction')return config.transactionsEnabled!==false;if(/疑似下架/.test(event.kind))return false;if(config.enabled===false||!assess(config,p).match||(!/已下架/.test(event.kind)&&assess(config,p).missing.some(x=>!['New','部分新上市'].includes(event.kind)||x==='用途'||x==='店面用途')))return false;return config.notifyDown!==false||!/下架/.test(event.kind);}
+function eventRelevant(config,event,p){if(!p||excluded(config,p)||!matches(config,p))return false;if(p.kind==='transaction')return config.transactionsEnabled!==false;if(/疑似下架/.test(event.kind))return false;if(config.enabled===false||!assess(config,p).match||(!/已下架/.test(event.kind)&&assess(config,p).missing.some(x=>!['New','部分新上市','疑似重刊'].includes(event.kind)||x==='用途'||x==='店面用途')))return false;return config.notifyDown!==false||!/下架/.test(event.kind);}
 function reminder(c,id,label,state,save,now=new Date()){
- const date=day(now),events=state.events.filter(e=>day(e.at)===date&&!/疑似下架/.test(e.kind));if(!events.length||c.archived||c._deleted)return false;const key='inventory-watch:'+id+':'+date,old=c.searchReportEvents,items=structuredClone(old||[]),existing=items.find(x=>x.id===key),known=existing?.marketEvents||{};if(events.every(e=>known[e.id]===e.kind))return false;const all={...known,...Object.fromEntries(events.map(e=>[e.id,e.kind]))},counts={};Object.values(all).forEach(k=>counts[k]=(counts[k]||0)+1);const memo=Object.entries(counts).map(([k,n])=>({'New':'新上市','部分新上市':'部分新上市','Down':'降價','成交':'新公布成交','成交更正':'成交更正','疑似下架':'疑似下架','其中一筆疑似下架':'其中一筆疑似下架','已下架':'新確認下架','其中一筆已下架':'其中一筆已下架','重新上架':'重新上架'}[k])+n+'筆').join('、');const entry={...existing,id:key,date:existing?.date||date,time:existing?.time||'',memo,propertyRef:state.propertyRef||existing?.propertyRef||{clientId:c.id,type:'庫存屋主',label,address:''},schedType:'庫存屋主',marketEvents:all,_deleted:false,updatedAt:now.toISOString()};if(existing)Object.assign(existing,entry);else items.push(entry);c.searchReportEvents=items;if(!save()){c.searchReportEvents=old;return false;}return true;
+ const date=day(now),events=state.events.filter(e=>day(e.at)===date&&!/疑似下架/.test(e.kind));if(!events.length||c.archived||c._deleted)return false;const key='inventory-watch:'+id+':'+date,old=c.searchReportEvents,items=structuredClone(old||[]),existing=items.find(x=>x.id===key),known=existing?.marketEvents||{};if(events.every(e=>known[e.id]===e.kind))return false;const all={...known,...Object.fromEntries(events.map(e=>[e.id,e.kind]))},counts={};Object.values(all).forEach(k=>counts[k]=(counts[k]||0)+1);const memo=Object.entries(counts).map(([k,n])=>({'New':'首次收錄','部分新上市':'新增刊登','疑似重刊':'疑似重刊','Down':'降價','成交':'新公布成交','成交更正':'成交更正','疑似下架':'疑似下架','其中一筆疑似下架':'其中一筆疑似下架','已下架':'新確認下架','其中一筆已下架':'其中一筆已下架','重新上架':'重新上架'}[k])+n+'筆').join('、');const entry={...existing,id:key,date:existing?.date||date,time:existing?.time||'',memo,propertyRef:state.propertyRef||existing?.propertyRef||{clientId:c.id,type:'庫存屋主',label,address:''},schedType:'庫存屋主',marketEvents:all,_deleted:false,updatedAt:now.toISOString()};if(existing)Object.assign(existing,entry);else items.push(entry);c.searchReportEvents=items;if(!save()){c.searchReportEvents=old;return false;}return true;
 }
 function reconcileNewListings(state,config,now=new Date()){
  const records=Object.values(state.records||{}),today=day(now);state.events||=[];
  const first=p=>time(p.systemFirstSeenAt)||time(p.firstMatchedAt)||time(p.firstSeenAt)||time(p.publishedObservedAt);
  const visible=p=>p.kind!=='transaction'&&p.availability!=='off'&&!excluded(config,p)&&matches(config,p)&&assess(config,p).match&&!assess(config,p).missing.some(x=>x==='用途'||x==='店面用途');
+ const links=root.BuyerGrouping?.lineage?.(records,[],first);
  const groups=root.BuyerGrouping?root.BuyerGrouping.group(records.filter(visible).map(p=>({p}))):records.filter(visible).map(p=>[{p}]);
  for(const group of groups){const fresh=group.map(r=>r.p).filter(p=>first(p)&&day(new Date(first(p)))===today);if(!fresh.length)continue;
- const prior=records.some(q=>q.kind!=='transaction'&&first(q)&&day(new Date(first(q)))<today&&fresh.some(p=>root.BuyerGrouping?.same(p,q)));
- const kind=prior?'部分新上市':'New';fresh.forEach(p=>p.systemListingKind=kind);const existing=state.events.filter(e=>['New','部分新上市'].includes(e.kind)&&fresh.some(p=>p.id===e.listingId)&&day(e.at)===today);
+ const oldest=fresh.reduce((best,p)=>first(p)<first(best)?p:best);
+ const kind=links?.get(oldest.id)?.kind||'New';
+ for(const p of fresh){
+  const link=links?.get(p.id);
+  p.systemListingKind=link?.kind||'New';
+  if(link?.prior)p.previousListingId=link.prior.id;else delete p.previousListingId;
+ }
+ const existing=state.events.filter(e=>['New','部分新上市','疑似重刊'].includes(e.kind)&&fresh.some(p=>p.id===e.listingId)&&day(e.at)===today);
  if(existing.length){existing.forEach(e=>e.kind=kind);continue;}
  const p=fresh.sort((a,b)=>first(b)-first(a))[0];state.events.push({id:['system-new',p.id,first(p)].join('|'),kind,listingId:p.id,at:new Date(first(p)).toISOString(),price:p.price});
  }
  return state;
 }
 function systemStatus(p,events=[],now=Date.now()){
- const relevant=events.filter(e=>e.listingId===p.id&&(['New','部分新上市','Down','成交','成交更正','已下架','其中一筆已下架'].includes(e.kind))).map(e=>({at:time(e.at),kind:e.kind==='Down'?'降價':e.kind==='New'?'上市':e.kind==='部分新上市'?'部分上市':e.kind.includes('下架')?'下架':'行情'})).filter(e=>e.at>0);
+ const relevant=events.filter(e=>e.listingId===p.id&&(['New','部分新上市','疑似重刊','重新上架','Down','成交','成交更正','已下架','其中一筆已下架'].includes(e.kind))).map(e=>({at:time(e.at),kind:['疑似重刊','重新上架'].includes(e.kind)?e.kind:e.kind==='Down'?'降價':e.kind==='New'?'上市':e.kind==='部分新上市'?'部分上市':e.kind.includes('下架')?'下架':'行情'})).filter(e=>e.at>0);
  const initial=time(p.systemFirstSeenAt)||time(p.firstMatchedAt)||time(p.firstSeenAt)||time(p.publishedObservedAt)||Math.min(Infinity,...relevant.filter(e=>e.kind==='上市'||e.kind==='行情').map(e=>e.at));
  const baseline=Number.isFinite(initial)?initial:time(p.seenAt);
- let result={at:baseline,kind:p.kind==='transaction'?'行情':p.systemListingKind==='部分新上市'?'部分上市':'上市'};
+ let result={at:baseline,kind:p.kind==='transaction'?'行情':p.systemListingKind==='疑似重刊'?'疑似重刊':p.systemListingKind==='部分新上市'?'部分上市':'上市'};
  if(p.availability==='off'){result={at:time(p.offConfirmedAt)||Math.max(0,...relevant.filter(e=>e.kind==='下架').map(e=>e.at)),kind:'下架'};}
  else {for(const e of relevant)if(e.kind!=='下架'&&e.at>=result.at)result=e;if(time(p.priceDroppedAt)>result.at)result={at:time(p.priceDroppedAt),kind:'降價'};}
  const day=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:'Asia/Taipei'});return {...result,today:result.at>0&&day(result.at)===day(now)};

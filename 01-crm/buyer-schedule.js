@@ -3,8 +3,10 @@
 function day(value){const d=new Date(value);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function listingKinds(c,rows){
  const result=new Map(),first=p=>Date.parse(p.firstMatchedAt||p.firstSeenAt||p.seenAt)||0;
- const groups=root.BuyerGrouping?root.BuyerGrouping.group(rows.map(p=>({p})),c?.buyerMatching?.separateListings||[]):rows.map(p=>[{p}]);
- for(const group of groups){const dates=group.map(({p})=>first(p)).filter(Boolean),earliest=dates.length?Math.min(...dates):0;for(const {p} of group)result.set(p.id,earliest&&first(p)&&day(earliest)<day(first(p))?'部分新上市':'New');}
+ for(const p of rows)result.set(p.id,'New');
+ const links=root.BuyerGrouping?.lineage?.(rows,c?.buyerMatching?.separateListings||[],first)||new Map();
+ for(const [id,link] of links)result.set(id,link.kind);
+ result.links=links;
  return result;
 }
 function sync(c,rows,save,now=new Date()){
@@ -14,7 +16,7 @@ function sync(c,rows,save,now=new Date()){
  const events={},matched=new Map(),kindsById=listingKinds(c,rows);
  for(const p of rows){
   if(state.hidden?.includes(p.id)||state.tracking?.[p.id]?.status==='rejected'||!ds.some(d=>root.BuyerMatchEngine.evaluate(d,p).status!=='excluded'))continue;
-  for(const [kind,stamp] of [['New',p.firstMatchedAt],['Down',p.priceDroppedAt]]){
+  for(const [kind,stamp] of [['New',p.firstMatchedAt],['Down',p.priceDroppedAt],['重新上架',p.relistedAt]]){
    if((Date.parse(stamp)>ack||existing?.matchEvents?.[p.id+'|'+kind+'|'+stamp])&&day(stamp)===date){events[p.id+'|'+kind+'|'+stamp]=kind==='New'?kindsById.get(p.id):kind;ds.forEach((d,i)=>{if(root.BuyerMatchEngine.evaluate(d,p).status!=='excluded'&&root.schedulePropertyRef)matched.set(d.propertyKey||String(i),root.schedulePropertyRef(c,{...d,areaDisplay:d.areaDisplay||[...(d.areaCities||[]),...(d.areaDists||[])].join('、')},'經營買方'));});}
   }
  }
@@ -22,7 +24,7 @@ function sync(c,rows,save,now=new Date()){
 
  if(existing&&Object.keys(events).every(k=>existing.matchEvents?.[k]===events[k]))return false;
  const all={...existing?.matchEvents,...events},kinds=new Set(Object.values(all));
- const memo='有 '+['New','部分新上市','Down'].filter(kind=>kinds.has(kind)).join('、')+' 物件';
+ const memo='有 '+['New','部分新上市','疑似重刊','重新上架','Down'].filter(kind=>kinds.has(kind)).map(k=>({New:'首次收錄',部分新上市:'新增刊登',Down:'降價'})[k]||k).join('、')+' 物件';
  // A genuinely new event reopens today's reminder; replaying a completed/deleted event never does.
  const refs=[...new Map([...(existing?.matchDemandRefs||[]),...matched.values()].map(r=>[r.propertyKey||r.fingerprint,r])).values()];const entry={...existing,...(refs.length===1?{propertyRef:refs[0],schedType:'經營買方'}:{}),id,date:existing?.date||date,time:existing?.time||'',memo,matchDemandRefs:[...new Map([...(existing?.matchDemandRefs||[]),...matched.values()].map(r=>[r.propertyKey||r.fingerprint,r])).values()],matchEvents:all,_deleted:existing&&Object.keys(events).every(k=>existing.matchEvents?.[k])?existing._deleted:false,updatedAt:now.toISOString()};
  if(existing)Object.assign(existing,entry);else items.push(entry);

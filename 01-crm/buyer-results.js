@@ -24,8 +24,9 @@ function applyFeed(s,c,feed,observedAt,ids){const at=feed.generatedAt||observedA
   const seenAt=p.seenAt||at,eventAt=new Date(Math.max(stamp(observedAt),stamp(seenAt))).toISOString();if(old&&stamp(seenAt)<Math.max(stamp(old.seenAt||old.firstMatchedAt),stamp(old.absenceEvidence?.at)))continue;
   const previousPrice=old?.price>0?old.price:old?.lastKnownPrice;
   const priceChanged=previousPrice>0&&p.price>0&&p.price!==previousPrice,dropped=priceChanged&&p.price<previousPrice;
-  p.lastKnownPrice=p.price>0?p.price:previousPrice;
-  const detailKeys=['usage','usageEvidence','buildingType','type','elevator','rooms','availability','availabilityReason','detailCheckedAt'];if(old?.detailCheckedAt&&stamp(old.detailCheckedAt)>stamp(p.detailCheckedAt||p.seenAt||at)){for(const key of detailKeys)if(key in old)p[key]=old[key];}s.items[p.id]={...old,...p,notInLatest:false,absenceEvidence:null,searchScope:scoped?scope:old?.searchScope,firstMatchedAt:old?.firstMatchedAt||(interesting?eventAt:undefined),seenAt,priceDroppedAt:dropped?eventAt:priceChanged?undefined:old?.priceDroppedAt,priceBeforeDrop:dropped?previousPrice:priceChanged?undefined:old?.priceBeforeDrop,priceEvents:priceChanged?[...(old.priceEvents||[]),{at:seenAt,from:previousPrice,to:p.price}].slice(-30):old?.priceEvents||[]};
+  Object.assign(p,root.BuyerMatchEngine.quoteHistory(old,p,seenAt));
+  const detailKeys=['usage','usageEvidence','buildingType','type','elevator','rooms','availability','availabilityReason','detailCheckedAt'];if(old?.detailCheckedAt&&stamp(old.detailCheckedAt)>stamp(p.detailCheckedAt||p.seenAt||at)){for(const key of detailKeys)if(key in old)p[key]=old[key];}if(old?.availability==='unavailable'&&p.availability==='available'&&stamp(p.detailCheckedAt)>stamp(old.detailCheckedAt||old.seenAt))p.relistedAt=p.detailCheckedAt;
+  s.items[p.id]={...old,...p,notInLatest:false,absenceEvidence:null,searchScope:scoped?scope:old?.searchScope,firstMatchedAt:old?.firstMatchedAt||(interesting?eventAt:undefined),seenAt,priceDroppedAt:dropped?eventAt:priceChanged?undefined:old?.priceDroppedAt,priceBeforeDrop:dropped?previousPrice:priceChanged?undefined:old?.priceBeforeDrop};
  }
  const key=at+'|'+(feed.sources||[]).map(x=>x.id+':'+x.status).join(',');
  if(!feed.incremental&&!s.runs.some(x=>x.key===key))s.runs.unshift({key,at,total:feed.listings.length,sources:feed.sources||[]});
@@ -51,7 +52,8 @@ function ingest(c,feed,batch){
 function rows(c){const id=String(c.id),s=state(id),snapshots=c.buyerMatching?.snapshots,prior=rowCache.get(id);if(prior?.items===s.items&&prior.snapshots===snapshots)return prior.rows;const rows=Object.values({...snapshots,...s.items}).map(normalize);rowCache.set(id,{items:s.items,snapshots,rows});return rows;}
 function backup(c){return {schema:1,buyerId:c.id,exportedAt:new Date().toISOString(),results:state(c.id),tracking:c.buyerMatching||{}};}
 function restore(c,backup){if(backup?.schema!==1||String(backup.buyerId)!==String(c.id)||!backup.results?.items||!Array.isArray(backup.results.runs))throw Error('備份格式或買方不符');const incoming=Object.values(backup.results.items);if(incoming.some(p=>!p||typeof p.id!=='string'||!/^(yungching|sinyi|591|rakuya|leju):.{1,200}$/.test(p.id)))throw Error('物件編號不正確');for(const keys of appliedInputs.values())for(const key of keys)if(JSON.parse(key)[0]===String(c.id))keys.delete(key);const data=structuredClone(backup.results),apply=s=>merge(s,data);rowCache.delete(String(c.id));cache.set(String(c.id),apply(state(c.id)));return save(c.id,apply,false);}
-function applyChecks(c,checks){const apply=s=>{for(const check of checks){const old=s.items[check.id];if(old&&stamp(check.detailAttemptedAt||check.detailCheckedAt)>stamp(old.detailAttemptedAt||old.detailCheckedAt)){if(check.detailStatus==='failed'){if(check.availability==='unknown'&&old.availability!=='unavailable')old.availability='unknown';old.detailAttemptedAt=check.detailAttemptedAt;old.detailStatus='failed';old.detailError=check.detailError;old.detailFailures=(old.detailFailures||0)+1;old.detailRetryAt=new Date(stamp(check.detailAttemptedAt)+(old.detailFailures===1?60000:old.detailFailures===2?180000:900000)).toISOString();continue;}old.detailFailures=0;old.detailRetryAt=null;old.detailStatus='ok';old.detailError='';Object.assign(old,root.BuyerMatchEngine.mergeListingFields(old,check,check.detailCheckedAt));if(check.availability==='available'){old.notInLatest=false;old.stale=false;}}}return s;};rowCache.delete(String(c.id));apply(state(c.id));return save(c.id,apply);}
+function applyChecks(c,checks){const apply=s=>{for(const check of checks){const old=s.items[check.id];if(old&&stamp(check.detailAttemptedAt||check.detailCheckedAt)>stamp(old.detailAttemptedAt||old.detailCheckedAt)){if(check.detailStatus==='failed'){if(check.availability==='unknown'&&old.availability!=='unavailable')old.availability='unknown';old.detailAttemptedAt=check.detailAttemptedAt;old.detailStatus='failed';old.detailError=check.detailError;old.detailFailures=(old.detailFailures||0)+1;old.detailRetryAt=new Date(stamp(check.detailAttemptedAt)+(old.detailFailures===1?60000:old.detailFailures===2?180000:900000)).toISOString();continue;}if(old.availability==='unavailable'&&check.availability==='available'&&stamp(check.detailCheckedAt)>stamp(old.detailCheckedAt||old.seenAt))old.relistedAt=check.detailCheckedAt;
+ old.detailFailures=0;old.detailRetryAt=null;old.detailStatus='ok';old.detailError='';Object.assign(old,root.BuyerMatchEngine.mergeListingFields(old,check,check.detailCheckedAt));if(check.availability==='available'){old.notInLatest=false;old.stale=false;}}}return s;};rowCache.delete(String(c.id));apply(state(c.id));return save(c.id,apply);}
 // Use only in the dedicated import worker. Never issue concurrent writes for a buyer.
 async function commit(buyer,feed,at,ids){
  const id=String(buyer.id);
@@ -75,7 +77,7 @@ function importSession(feed){
  feed=buyerFeed(feed);
  let worker;
  try{
-  worker=new Worker('buyer-import-worker.js?v=20261220accuracy');
+  worker=new Worker('buyer-import-worker.js?v=20261220history');
   worker.postMessage({feed});
  }catch{worker?.terminate();return null;}
  const fingerprint=feedKey(feed);
