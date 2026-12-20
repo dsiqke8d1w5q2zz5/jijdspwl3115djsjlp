@@ -1,23 +1,27 @@
 (function(root){
 'use strict';
 function day(value){const d=new Date(value);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+const kindCache=new WeakMap();
 function listingKinds(c,rows){
+ const separate=JSON.stringify(c?.buyerMatching?.separateListings||[]),prior=kindCache.get(rows);
+ if(prior?.separate===separate)return prior.result;
  const result=new Map(),first=p=>Date.parse(p.firstMatchedAt||p.firstSeenAt||p.seenAt)||0;
  for(const p of rows)result.set(p.id,'New');
  const links=root.BuyerGrouping?.lineage?.(rows,c?.buyerMatching?.separateListings||[],first)||new Map();
  for(const [id,link] of links)result.set(id,link.kind);
- result.links=links;
+ result.links=links;kindCache.set(rows,{result,separate});
  return result;
 }
 function sync(c,rows,save,now=new Date()){
  if(!c||c._deleted||c.archived||c.buyerMatching?.auto!==true)return false;
  const date=day(now),state=c.buyerMatching,ack=Date.parse(state.acknowledgedAt)||0,ds=c.bDemands?.length?c.bDemands:[c];
  const id='buyer-match:'+c.id+':'+date,old=c.searchReportEvents,items=structuredClone(old||[]),existing=items.find(s=>s.id===id);
- const events={},matched=new Map(),kindsById=listingKinds(c,rows);
+ const events={},matched=new Map();let kindsById;
  for(const p of rows){
-  if(state.hidden?.includes(p.id)||state.tracking?.[p.id]?.status==='rejected'||!ds.some(d=>root.BuyerMatchEngine.evaluate(d,p).status!=='excluded'))continue;
+  if(state.hidden?.includes(p.id)||state.tracking?.[p.id]?.status==='rejected')continue;
   for(const [kind,stamp] of [['New',p.firstMatchedAt],['Down',p.priceDroppedAt],['重新上架',p.relistedAt]]){
-   if((Date.parse(stamp)>ack||existing?.matchEvents?.[p.id+'|'+kind+'|'+stamp])&&day(stamp)===date){events[p.id+'|'+kind+'|'+stamp]=kind==='New'?kindsById.get(p.id):kind;ds.forEach((d,i)=>{if(root.BuyerMatchEngine.evaluate(d,p).status!=='excluded'&&root.schedulePropertyRef)matched.set(d.propertyKey||String(i),root.schedulePropertyRef(c,{...d,areaDisplay:d.areaDisplay||[...(d.areaCities||[]),...(d.areaDists||[])].join('、')},'經營買方'));});}
+   if((Date.parse(stamp)>ack||existing?.matchEvents?.[p.id+'|'+kind+'|'+stamp])&&day(stamp)===date){const ok=ds.map(d=>root.BuyerMatchEngine.evaluate(d,p).status!=='excluded');if(!ok.some(Boolean))continue;
+   events[p.id+'|'+kind+'|'+stamp]=kind==='New'?(kindsById??=listingKinds(c,rows)).get(p.id):kind;ds.forEach((d,i)=>{if(ok[i]&&root.schedulePropertyRef)matched.set(d.propertyKey||String(i),root.schedulePropertyRef(c,{...d,areaDisplay:d.areaDisplay||[...(d.areaCities||[]),...(d.areaDists||[])].join('、')},'經營買方'));});}
   }
  }
  if(!Object.keys(events).length)return false;
