@@ -1,4 +1,4 @@
-var CACHE_NAME = 'crm-v20261221compact';
+var CACHE_NAME = 'crm-v20261221guard';
 var URLS_TO_CACHE = [
   './buyer-import-worker.js?v=20261220history',
   './inventory-feed-scope.js?v=20261203scope1',
@@ -10,7 +10,7 @@ var URLS_TO_CACHE = [
   './editing-idle.js?v=20261203smooth1',
   './vendor/lz-string-1.5.0.min.js',
   './customer-storage.js?v=20261203lag1',
-  './buyer-helper-update.js?v=20261118tabs401',
+  './buyer-helper-update.js?v=20261221guard',
   './buyer-helper-update.css?v=20261118tabs401',
   './reminder-engine.js?v=20261008prefs307',
   './schedule-reminders.js?v=20261118tabs401',
