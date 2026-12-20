@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "房仲管家・物件搜尋助手",
-  "version": "1.2.72",
+  "version": "1.2.74",
   "description": "從正常開啟的房產搜尋頁讀取公開物件，供房仲管家手動搜尋與本機每日配對。",
   "permissions": [
     "storage",
     "alarms",
-    "scripting"
+    "scripting",
+    "offscreen"
   ],
   "host_permissions": [
     "https://dsiqke8d1w5q2zz5.github.io/jijdspwl3115djsjlp/01-crm/*",
@@ -32,5 +33,6 @@
   "action": {
     "default_title": "房仲管家物件搜尋助手",
     "default_popup": "popup.html"
-  }
+  },
+  "version_name": "1.2.74 · 獨立搜尋"
 }

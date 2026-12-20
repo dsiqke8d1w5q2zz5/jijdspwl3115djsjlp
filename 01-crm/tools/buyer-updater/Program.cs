@@ -19,8 +19,8 @@ static class Program {
  static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CRM-BuyerHelper");
  static readonly string Settings=Path.Combine(Root,"install-path.txt");
  const string Protocol="crm-buyer-helper";
- const string UpdaterVersion="1.0.5";
- static readonly HashSet<string> Allowed=new HashSet<string>(new[]{"manifest.json","background.js","bridge.js","popup.html","popup.js","read.js","read591.js","pagination.js","areas.js","match-engine.js","storage.js","acorn.js","ACORN-LICENSE.txt"},StringComparer.Ordinal);
+ const string UpdaterVersion="1.0.6";
+ static readonly HashSet<string> Allowed=new HashSet<string>(new[]{"manifest.json","background.js","bridge.js","popup.html","popup.js","read.js","read591.js","pagination.js","areas.js","match-engine.js","storage.js","acorn.js","ACORN-LICENSE.txt","detail-parser.html","detail-parser.js","search-host.html"},StringComparer.Ordinal);
  [STAThread] static int Main(string[] args) {
   if(args.Length==2&&args[0]=="--register-launcher"){try{File.WriteAllText(args[1],"REGISTERED "+RegisterLauncher());return 0;}catch(Exception e){File.WriteAllText(args[1],e.ToString());return 1;}}
   if(args.Length==2&&args[0]=="--protocol-test"){try{ProtocolTest(args[1]);return 0;}catch(Exception e){File.WriteAllText(args[1],e.ToString());return 1;}}
@@ -58,7 +58,19 @@ static class Program {
  static string InstallRelease(string target){var j=new JavaScriptSerializer();var meta=j.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(Download(Program.ReleaseBaseUrl+"downloads/buyer-helper-release.json?t="+DateTime.UtcNow.Ticks)));string v=(string)meta["version"],sha=(string)meta["sha256"];Version parsed;if(!Version.TryParse(v,out parsed))throw new Exception("版本資訊不正確。");var files=ReadPackage(Download(Program.ReleaseBaseUrl+"downloads/buyer-search-helper.zip?v="+v),sha);var manifest=j.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(files["manifest.json"]));if((string)manifest["version"]!=v)throw new Exception("版本與檔案不一致。");Install(files,target);return v;}
  static string Hash(byte[] bytes){using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();}
  static Dictionary<string,byte[]> ReadPackage(byte[] bytes,string sha){if(!String.Equals(Hash(bytes),sha,StringComparison.OrdinalIgnoreCase))throw new Exception("下載檔案校驗失敗，原助手保持不變。");var files=new Dictionary<string,byte[]>();long total=0;using(var stream=new MemoryStream(bytes))using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){foreach(var entry in zip.Entries){if(!Allowed.Contains(entry.FullName)||files.ContainsKey(entry.FullName))throw new Exception("更新檔包含非預期路徑，已停止。");total+=entry.Length;if(total>12*1024*1024)throw new Exception("解壓縮資料過大。");using(var input=entry.Open())using(var output=new MemoryStream()){input.CopyTo(output);files.Add(entry.FullName,output.ToArray());}}}if(!Allowed.SetEquals(files.Keys))throw new Exception("更新檔不完整，原助手保持不變。");return files;}
+ static Version HelperVersion(byte[] json){
+  var m=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(json).TrimStart((char)0xfeff));
+  Version v;
+  if(!Version.TryParse((string)m["version"],out v))throw new Exception("無法確認助手版本，已停止更新。");
+  return v;
+ }
  static void Install(Dictionary<string,byte[]> files,string target){target=Path.GetFullPath(target);Directory.CreateDirectory(target);if((File.GetAttributes(target)&FileAttributes.ReparsePoint)!=0)throw new Exception("請選擇一般資料夾，不使用連結資料夾。");var backup=new Dictionary<string,byte[]>();var changed=new List<string>();foreach(var name in files.Keys){var file=Path.Combine(target,name);if(Directory.Exists(file))throw new Exception("目標位置存在同名資料夾，已停止。");if(File.Exists(file)&&(File.GetAttributes(file)&FileAttributes.ReadOnly)!=0)throw new Exception("助手檔案為唯讀，請先解除唯讀。");if(File.Exists(file)&&(File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new Exception("助手資料夾包含連結檔案，已停止。");backup[name]=File.Exists(file)?File.ReadAllBytes(file):null;}
+ var current=backup["manifest.json"];
+ if(current!=null){
+  var local=HelperVersion(current);var incoming=HelperVersion(files["manifest.json"]);
+  if(local.CompareTo(incoming)>0)throw new InvalidOperationException("已保留本機助手 "+local+"，下載版本 "+incoming+" 較舊，已阻止降版。");
+ }
+
   try{foreach(var item in files){var file=Path.Combine(target,item.Key);changed.Add(item.Key);File.WriteAllBytes(file,item.Value);}}
   catch{foreach(var name in changed){var file=Path.Combine(target,name);if(backup[name]==null)File.Delete(file);else File.WriteAllBytes(file,backup[name]);}throw;}
  }
