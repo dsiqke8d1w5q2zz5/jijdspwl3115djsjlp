@@ -7,13 +7,18 @@ const floorEngine=root.BuyerMatchEngine||(typeof require==='function'?require('.
 function facts(p){
  const address=norm(p.address),city=norm(p.city)||address.match(/^(.*?[市縣])/)?.[1],district=norm(p.district)||address.match(/^[^市縣]+[市縣]([^市縣]+?[區鄉鎮市])/)?.[1];
  const local=address.replace(city||'','').replace(district||'',''),road=local.match(/^(.+?(?:路|街|大道))/)?.[1]||'',tail=road?local.slice(road.length):local;
- return {city,district,road,section:section(tail.match(/^([一二三四五六七八九十\d]+)段/)?.[1]),lane:tail.match(/(\d+)巷/)?.[1]||'',alley:tail.match(/(\d+)弄/)?.[1]||'',number:(tail.match(/(\d+(?:(?:之|-)\d+)*)號(?:之(\d+))?/)?.slice(1).filter(Boolean).join('-')||'').replaceAll('之','-'),community:norm(p.community),area:num(p.area),floor:floorEngine.floorRange(p)?JSON.stringify(floorEngine.floorRange(p)):null,age:num(p.age),price:num(p.price),rooms:num(p.rooms)};
+ // A redacted address cannot establish a conflict, but two explicit units can.
+ const door=tail.match(/號(?:之\d+)?(B?\d+|[一二三四五六七八九十]+)(?:樓|F)(?:之([A-Z0-9]+))?/i);
+ const floor=floorEngine.floorRange(p)||(door&&floorEngine.floorRange({floorText:section(door[1].toUpperCase())}));
+ const unit=door?.[2]||norm(p.floorText).match(/^(?:B?\d+)(?:樓|F)之([A-Z0-9]+)(?:\/|$)/i)?.[1]||'';
+ const total=num(p.totalFloors)||num(norm(p.floorText).match(/\/(\d+)(?:樓|F)?$/i)?.[1]);
+ return {unit:unit.toUpperCase(),total:total>0?total:null,city,district,road,section:section(tail.match(/^([一二三四五六七八九十\d]+)段/)?.[1]),lane:tail.match(/(\d+)巷/)?.[1]||'',alley:tail.match(/(\d+)弄/)?.[1]||'',number:(tail.match(/(\d+(?:(?:之|-)\d+)*)號(?:之(\d+))?/)?.slice(1).filter(Boolean).join('-')||'').replaceAll('之','-'),community:norm(p.community),area:num(p.area),floor:floor?JSON.stringify(floor):null,age:num(p.age),price:num(p.price),rooms:num(p.rooms)};
 }
 function same(a,b){return sameFacts(facts(a),facts(b));}
 function sameFacts(x,y){if(!x.city||!x.district||x.city!==y.city||x.district!==y.district)return false;
  if(x.road&&y.road&&x.road!==y.road)return false;
  if(!((x.road&&x.road===y.road)||(x.community&&x.community===y.community)))return false;
- if(['section','lane','alley','number'].some(k=>x[k]&&y[k]&&x[k]!==y[k]))return false;
+ if(['section','lane','alley','number','unit','total'].some(k=>x[k]&&y[k]&&x[k]!==y[k]))return false;
  if(x.floor!==null&&y.floor!==null&&x.floor!==y.floor)return false;
  if(!(['area','price'].every(k=>x[k]!==null&&y[k]!==null)&&x.area>0&&y.area>0&&x.price>0&&x.price===y.price&&Math.abs(x.area-y.area)<=0.30000001))return false;
  if(x.age!==null&&y.age!==null)return Math.abs(x.age-y.age)<=1;
