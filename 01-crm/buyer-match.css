@@ -158,10 +158,18 @@ dialog.bm-confirm-dialog{position:fixed;inset:0;margin:auto;width:min(480px,calc
 .bm-review-bar:not([hidden]){color:#49647a;font-size:13px;padding:4px 0 7px}
 .bm-review-bar span:last-child{margin-left:auto}
 .bm-review-current{box-shadow:inset 3px 0 #127c74}
-.bm-card>.bm-review{grid-column:1/-1;grid-row:3;min-width:0;border-top:1px solid #e0e9ef;padding:6px 0 3px;margin-top:4px;justify-content:space-between;font-size:14px}
-.bm-card:has(>.bm-review)>.bm-row-details{grid-row:4}
-.bm-review summary,.bm-review a{color:#125a86;cursor:pointer}
-.bm-review details[open],.bm-review-group{flex-basis:100%;min-width:0}
+
+.bm-review-bar[hidden]{display:none}
+.bm-review{grid-column:1/-1;min-width:0;font-size:14px}
+.bm-review-group{grid-column:1/-1;grid-row:3}
+.bm-review-group+.bm-row-details{grid-row:4}
+.bm-review a{color:#125a86;cursor:pointer}
+.bm-row-main .bm-review-tools{margin:0;gap:5px;font-size:14px}
+.bm-row-main .bm-review-tools button{padding:3px 8px;min-height:29px;white-space:nowrap}
+.bm-row-main .bm-review-tools [data-defer]{border-color:transparent;background:transparent;color:#49647a}
+.bm-row-main .bm-review-tools button:hover{box-shadow:inset 0 0 0 1px #287e84}
+.bm-review-tools button:focus-visible{outline:2px solid #246ca3;outline-offset:2px}
+.bm-row-main h3{overflow-wrap:anywhere}
 .bm-review table{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:6px}
 .bm-review th,.bm-review td{text-align:left;padding:5px 9px;overflow-wrap:anywhere;border-bottom:1px solid #e0e9ef;vertical-align:top}
 .bm-review th:first-child{width:105px}
@@ -173,3 +181,36 @@ dialog.bm-confirm-dialog{position:fixed;inset:0;margin:auto;width:min(480px,calc
 .bm-review-group a,.bm-review-group span{display:block;margin:5px 0}
 .bm-review-group button{margin:4px 8px 0 0}
 .bm-review :focus-visible,.bm-review-bar button:focus-visible{outline:2px solid #246ca3;outline-offset:2px}
+
+.bm-dialog .bm-heading{gap:6px;color:#7e96a9}
+.bm-dialog .bm-heading h2,.bm-dialog #bmBuyerName{font-size:17px;font-weight:700;color:#193b56;margin:0;min-width:0}
+.bm-heading #bmVersion{order:5}
+.bm-dialog .bm-buyer-nav button{font-size:21px;line-height:1;width:32px;height:30px;padding:0}
+.bm-dialog>header{padding-block:6px}
+.bm-body .bm-toolbar,.bm-body .bm-result-filters{gap:5px 8px;margin:0;padding:0}
+.bm-dialog .bm-search-line{display:flex;align-items:center;gap:5px 14px;flex-wrap:wrap;margin:4px 0 6px;padding:4px 0 6px;border-bottom:1px solid #dce6ed}
+.bm-search-line #bmSummary{flex:1 1 390px;border:0;background:none;margin:0;padding:0;font-size:14px;line-height:1.55;overflow-wrap:anywhere;color:#355573;min-width:0}
+.bm-dialog .bm-search-line .daily-search-report{flex:0 1 auto;margin:0;padding:0;border:none;background:transparent;min-width:0;max-width:100%}
+.bm-search-line .daily-search-report:has(.ds-collapse[open]){flex-basis:100%}
+.bm-search-line .daily-search-report .ds-collapse>summary{padding:2px 0;gap:7px;font-size:13px}
+.bm-search-line .ds-collapse:not([open])>summary>strong{display:none}
+.bm-search-line .ds-status{font-size:13px;padding:2px 6px}
+.bm-search-line .ds-day,.bm-search-line .ds-toggle-label{font-size:13px;margin:0}
+.bm-dialog .bm-info-tools:not([open]),.bm-dialog .bm-info-tools>summary[hidden]{display:none}
+.bm-body .bm-count{font-size:13px;color:#587088;margin:4px 0}
+.bm-dialog .bm-result-filters button.bm-tools-toggle{background:transparent;color:#285677;border:1px solid #bfcedd}
+.bm-body .bm-toolbar button,.bm-body .bm-result-filters button,.bm-body .bm-toolbar select,.bm-body .bm-result-filters select{padding-block:3px;min-height:31px;height:auto}
+.bm-dialog .bm-row-main>button.bm-confirm-match{min-height:29px;padding-block:3px}
+.bm-dialog .bm-row-main>button.bm-detail-button{white-space:nowrap}
+.bm-dialog .bm-toolbar #bmFavorites{color:#8f3841}
+
+.bm-dialog>header{display:flex;align-items:center;gap:12px}
+.bm-dialog .bm-heading{flex:1;gap:5px 10px}
+.bm-dialog #bmBuyerName{border-left:1px solid #cedbe5;padding-left:10px;max-width:calc(100% - 12px)}
+.bm-dialog .bm-buyer-nav{margin:0}
+.bm-dialog #bmClose{flex:none}
+.bm-dialog .bm-search-line:has(.ds-collapse[open]){max-height:34vh;overflow:auto}
+
+.bm-dialog .bm-heading{flex-wrap:nowrap}
+.bm-dialog .bm-heading h2,.bm-dialog #bmVersion{flex:none}
+.bm-dialog #bmBuyerName{flex:0 1 auto;white-space:normal}
