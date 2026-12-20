@@ -153,3 +153,23 @@ dialog.bm-confirm-dialog{position:fixed;inset:0;margin:auto;width:min(480px,calc
 .crm-price-history ol{margin:4px 0;padding:0 0 0 24px;font-variant-numeric:tabular-nums}
 .crm-price-history li{padding-inline-start:2px}
 .bm-row-panel>.crm-price-history,.bm-row-panel>.crm-related-listing{grid-column:1/-1}
+
+.bm-review-bar:not([hidden]),.bm-review,.bm-review-tools{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.bm-review-bar:not([hidden]){color:#49647a;font-size:13px;padding:4px 0 7px}
+.bm-review-bar span:last-child{margin-left:auto}
+.bm-review-current{box-shadow:inset 3px 0 #127c74}
+.bm-card>.bm-review{grid-column:1/-1;grid-row:3;min-width:0;border-top:1px solid #e0e9ef;padding:6px 0 3px;margin-top:4px;justify-content:space-between;font-size:14px}
+.bm-card:has(>.bm-review)>.bm-row-details{grid-row:4}
+.bm-review summary,.bm-review a{color:#125a86;cursor:pointer}
+.bm-review details[open],.bm-review-group{flex-basis:100%;min-width:0}
+.bm-review table{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:6px}
+.bm-review th,.bm-review td{text-align:left;padding:5px 9px;overflow-wrap:anywhere;border-bottom:1px solid #e0e9ef;vertical-align:top}
+.bm-review th:first-child{width:105px}
+.bm-review thead{background:#f0f6fa}
+.bm-review-tools{margin-left:auto;gap:8px}
+.bm-review-tools button,.bm-review-bar button,.bm-review-group button{border:1px solid #b7cbd9;border-radius:7px;background:white;color:#163e5d;cursor:pointer;padding:4px 11px;min-height:32px;font:inherit}
+.bm-review-tools button[data-action=confirm],.bm-review-group button:first-of-type{background:#12695a;color:white;border-color:#12695a}
+.bm-review-group{background:#f1f6fa;padding:10px;border-radius:7px;overflow-wrap:anywhere}
+.bm-review-group a,.bm-review-group span{display:block;margin:5px 0}
+.bm-review-group button{margin:4px 8px 0 0}
+.bm-review :focus-visible,.bm-review-bar button:focus-visible{outline:2px solid #246ca3;outline-offset:2px}
