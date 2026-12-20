@@ -105,5 +105,14 @@ function confirmationValid(record,p,pending){
  return previous.filter(([k])=>!['notInLatest','stale'].includes(k)).every(([k,v])=>JSON.stringify(v)===JSON.stringify(p[k]??null))&&pending.every(x=>record.pending.includes(x));
  }catch{return false;}
 }
-const api={isParkingOnly,searchScope,confirmationValid,remainingPreference,constructionStatus,mergeListingFields,normalizeDemand,floorRange,floorLabel,evaluate,summary,normalizeListing};if(typeof module!=='undefined')module.exports=api;root.BuyerMatchEngine=api;
+function quoteHistory(old,row,at){
+ if(row.kind==='transaction')return {};
+ const previous=old?.price>0?Number(old.price):old?.lastKnownPrice;
+ const current=row.price>0?Number(row.price):null;
+ const events=old?.priceEvents||[];
+ const initialAsk=old?.initialAsk||events[0]?.from||old?.priceBeforeDrop||previous||current;
+ const change=previous>0&&current>0&&previous!==current;
+ return {initialAsk,lastKnownPrice:current||previous,priceEvents:change?[...events,{at,from:previous,to:current}].slice(-60):events};
+}
+const api={quoteHistory,isParkingOnly,searchScope,confirmationValid,remainingPreference,constructionStatus,mergeListingFields,normalizeDemand,floorRange,floorLabel,evaluate,summary,normalizeListing};if(typeof module!=='undefined')module.exports=api;root.BuyerMatchEngine=api;
 })(typeof window==='undefined'?globalThis:window);
