@@ -2,13 +2,22 @@
 'use strict';
 const num=v=>v===null||v===undefined||String(v).trim()===''?null:Number.isFinite(Number(String(v).replace(/,/g,'')))?Number(String(v).replace(/,/g,'')):null;
 
+function keywordText(v){
+ return String(v??'').normalize('NFKC').replaceAll('臺','台').replace(/\s+/g,'')
+  .replace(/(路|街|大道)([一二三四五六七八九十]+)段/g,(all,street,n)=>{
+   const digits='零一二三四五六七八九';
+   if(n.length===1&&n!=='十')return street+digits.indexOf(n)+'段';
+   if(!/^[一二三四五六七八九]?十[一二三四五六七八九]?$/.test(n))return all;
+   const [a,b]=n.split('十');return street+((a?digits.indexOf(a):1)*10+(b?digits.indexOf(b):0))+'段';
+  });
+}
 function floorRange(p){
- const text=String(p.floorText||p.floor||'').normalize('NFKC').trim().toUpperCase().split('/')[0].replace(/樓|F|\s/g,'').replace(/[–—～~至]/g,'-');
+ const text=String(p.floorText||p.floor||'').normalize('NFKC').trim().toUpperCase().split('/')[0].replace(/(樓|F)之[A-Z0-9]+$/,'$1').replace(/樓|F|\s/g,'').replace(/[–—～~至]/g,'-');
  const m=text.match(/^(B?\d+|-\d+)(?:-(B?\d+|-\d+))?$/);if(!m)return null;
  const n=v=>v.startsWith('B')?-Number(v.slice(1)):Number(v),a=n(m[1]),b=m[2]?n(m[2]):a;if(a===0||b===0)return null;return {min:Math.min(a,b),max:Math.max(a,b)};
 }
 function floorLabel(p){const r=floorRange(p);if(!r)return '樓層待確認';const label=n=>n<0?'B'+(-n):String(n);return label(r.min)+(r.min===r.max?'':'–'+label(r.max))+'樓';}
-function normalizeListing(p){const out={...p};const monthAge=String(p.ageText||'').normalize('NFKC').trim().match(/^(?:屋齡[：:\s]*)?(?:(\d+(?:\.\d+)?)\s*年\s*)?(\d+)\s*(?:個月|月)(?:\s*屋齡)?$/);if(monthAge)out.age=Number(monthAge[1]||0)+Number(monthAge[2])/12;else {const years=String(p.ageText||'').trim().match(/^(\d+(?:\.\d+)?)\s*年$/);if(years)out.age=Number(years[1]);}if(p.source==='yungching'&&!p.mainAreaEvidence){const raw=p.yungchingDetails?.fields?.['・主建物'],m=String(raw||'').match(/(\d+(?:\.\d+)?)\s*坪/);out.mainArea=m?Number(m[1]):null;}if(p.parking===false)out.parkingType=null;const savedParking=String(p.sinyiDetails?.parking||'');if(p.source==='sinyi'&&p.parking!==false&&!p.parkingType&&(Date.parse(p.fieldCheckedAt?.sinyiDetails||p.detailCheckedAt)||0)>=(Date.parse(p.fieldCheckedAt?.parking)||0)&&/平面|機械|塔式/.test(savedParking)){out.parkingType=savedParking;out.parking=true;}if(p.floor!=null&&!p.floorText)out.floorText=String(p.floor);for(const key of ["price","area","mainArea","age","floor","totalFloors","rooms","bathrooms","priceBeforeDrop"]){if(key in out)out[key]=num(out[key]);}return out;}
+function normalizeListing(p){const out={...p};if(p.kind!=='transaction'&&num(p.price)!==null&&num(p.price)<=0)out.price=null;const monthAge=String(p.ageText||'').normalize('NFKC').trim().match(/^(?:屋齡[：:\s]*)?(?:(\d+(?:\.\d+)?)\s*年\s*)?(\d+)\s*(?:個月|月)(?:\s*屋齡)?$/);if(monthAge)out.age=Number(monthAge[1]||0)+Number(monthAge[2])/12;else {const years=String(p.ageText||'').trim().match(/^(\d+(?:\.\d+)?)\s*年$/);if(years)out.age=Number(years[1]);}if(p.source==='yungching'&&!p.mainAreaEvidence){const raw=p.yungchingDetails?.fields?.['・主建物'],m=String(raw||'').match(/(\d+(?:\.\d+)?)\s*坪/);out.mainArea=m?Number(m[1]):null;}if(p.parking===false)out.parkingType=null;const savedParking=String(p.sinyiDetails?.parking||'');if(p.source==='sinyi'&&p.parking!==false&&!p.parkingType&&(Date.parse(p.fieldCheckedAt?.sinyiDetails||p.detailCheckedAt)||0)>=(Date.parse(p.fieldCheckedAt?.parking)||0)&&/平面|機械|塔式/.test(savedParking)){out.parkingType=savedParking;out.parking=true;}if(p.floor!=null&&!p.floorText)out.floorText=String(p.floor);for(const key of ["price","area","mainArea","age","floor","totalFloors","rooms","bathrooms","priceBeforeDrop"]){if(key in out)out[key]=num(out[key]);}return out;}
 
 // Only descriptive fields retain explicit evidence across sparse listing updates.
 // Prices and availability continue through their separate freshness/lifecycle rules.
@@ -70,7 +79,19 @@ function evaluate(d,p){d=normalizeDemand(d);p=normalizeListing(p);const m=d.matc
  if(m.exclude?.includes('presale')){const status=constructionStatus(p);(status==='presale'?no:status==='completed'?yes:pending).push(status==='unknown'?'是否已完工（排除預售屋）':'排除預售屋');}
  const fr=floorRange(p),contains=n=>fr&&fr.min<=n&&fr.max>=n;
  if(m.exclude?.includes('first'))check('非1樓',!!fr,!contains(1));if(m.exclude?.includes('fourth'))check('非4樓',!!fr,!contains(4));if(m.exclude?.includes('top'))check('非頂樓',!!fr&&num(p.totalFloors)!==null,!contains(num(p.totalFloors)));if(m.exclude?.includes('basement'))check('非地下室',!!fr,!!fr&&fr.min>0);
- if(m.keywords){const words=m.keywords.split(/[,，、\n]/).map(x=>x.trim()).filter(Boolean);check('社區／路段',!!(p.address||p.community),words.some(w=>(/路|街|大道/.test(w)?String(p.address||''):p.address+' '+p.community+' '+p.title).includes(w)));}
+ if(m.keywords){const words=m.keywords.split(/[,，、\n]/).map(x=>x.trim()).filter(Boolean);const address=keywordText(p.address),community=keywordText(p.community),title=keywordText(p.title);
+  const hit=words.some(w=>{const term=keywordText(w);return address.includes(term)||(!/路|街|大道/.test(term)&&(community.includes(term)||title.includes(term)));});
+  const known=words.every(w=>{
+   const term=keywordText(w);
+   if(!/路|街|大道/.test(term))return !!community;
+   if(!/路|街|大道/.test(address))return false;
+   const street=term.match(/^(.+?(?:路|街|大道))/)?.[1];
+   if(street&&address.includes(street)){
+    for(const part of ['段','巷','弄','號'])if(term.includes(part)&&!address.includes(part))return false;
+   }
+   return true;
+  });
+  if(words.length)check('社區／路段',hit||known,hit);}
  const remaining=remainingPreference(d);if(remaining)pending.push('偏好需核對：'+remaining);if(d.noWant)pending.push('排除事項需核對：'+d.noWant);if(!yes.length&&!no.length)pending.push('尚未設定可比對條件');if(p.stale)pending.push('來源更新失敗，待確認現況');return {yes,pending,no,preferred,preferenceMiss,preferenceUnknown,score:preferred.length,status:no.length?'excluded':pending.length?'pending':'matched'};
 }
 function summary(d,{advancedOnly=false}={}){const m=d.matchCriteria||{},out=[d.areaDisplay||[...(d.areaCities||[]),...(d.areaDists||[])].join('、'),d.roomTypes,(d.budgetMin||d.budgetMax)?(d.budgetMin||'不限')+'～'+(d.budgetMax||'不限')+'萬':d.budget?d.budget+'萬':'預算不限'];if(advancedOnly)out.length=0;if(m.searchPurpose)out.push("搜尋用途："+m.searchPurpose);if(m.areaMin||m.areaMax)out.push((m.areaBasis==='main'?'主建物':'建坪')+' '+(m.areaMin||'不限')+'～'+(m.areaMax||'不限')+'坪');if(m.bathroomsMin)out.push((m.optional?.includes('衛浴數')?'偏好：':'必要：')+m.bathroomsMin+'衛以上');if(m.ageMax)out.push(m.ageMax+'年內');if(m.floorMin||m.floorMax){const exact=m.floorMin&&m.floorMax&&Number(m.floorMin)===Number(m.floorMax),optional=m.optional?.includes('樓層');out.push('樓層'+(optional?'偏好：':'必要：')+(exact?((optional?'':'僅')+m.floorMin+'樓'):(m.floorMin||'不限')+'～'+(m.floorMax||'不限')+'樓'));}if(m.parking)out.push(m.parking==='flat'?'平面車位':'需車位');if(m.elevator)out.push((m.optional?.includes('電梯')?'偏好':'必要')+'：'+(m.elevator==='yes'?'有電梯':'無電梯'));if(m.exclude?.length)out.push(m.exclude.map(x=>({presale:'排除預售屋',first:'排除1樓',fourth:'排除4樓',top:'排除頂樓',basement:'排除地下室'}[x])).join('、'));if(m.keywords)out.push('社區／路段'+(m.optional?.includes('社區／路段')?'偏好：':'必要：')+m.keywords);const remainingOptional=(m.optional||[]).filter(x=>!['樓層','社區／路段','電梯'].includes(x));if(remainingOptional.length)out.push('偏好：'+remainingOptional.join('、'));return out.filter(Boolean).join('｜');}

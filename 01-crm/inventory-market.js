@@ -3,7 +3,7 @@
 function statusTime(value){const n=Date.parse(value);if(!Number.isFinite(n))return '<small class="status-time">日期未記錄</small>';return '<small class="status-time">'+new Date(n).toLocaleDateString('en-US',{timeZone:'Asia/Taipei',month:'2-digit',day:'2-digit'})+'</small>';}
 
 const background=typeof WorkerGlobalScope!=='undefined'&&globalThis instanceof WorkerGlobalScope;
-if(background)importScripts('buyer-match-engine.js?v=20261202bath1','buyer-grouping.js?v=20261118tabs401','inventory-market-engine.js?v=20261214speed72');
+if(background)importScripts('buyer-match-engine.js?v=20261220accuracy','buyer-grouping.js?v=20261220accuracy','inventory-market-engine.js?v=20261220accuracy');
 else window.addEventListener('crm:daily-search-started',()=>{if(dialog?.open)tick();});
 const E=InventoryMarketEngine,names={yungching:'永慶',sinyi:'信義','591':'591',moi:'官方實價登錄','moi-presale':'官方預售屋實價登錄'},esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let verificationFlight=false;let dialog,key='',latestJob=null,states=new Map(),connection,flight=false,helperText='',synced='',lastOfficial=0,official,pollTimer;
 if(background){
@@ -133,7 +133,7 @@ async function importInventory(batch,original,config,feed){
  try{
   if(!batch.worker||(!batch.slots.has(original)&&batch.slots.size>=4)){
    batch.worker?.terminate();batch.slots=new Map();
-   batch.worker=new Worker('inventory-market.js?v=20261220shared');
+   batch.worker=new Worker('inventory-market.js?v=20261220accuracy');
   }
   const w=batch.worker,send=!batch.slots.has(original);
   if(send)batch.slots.set(original,batch.slots.size);

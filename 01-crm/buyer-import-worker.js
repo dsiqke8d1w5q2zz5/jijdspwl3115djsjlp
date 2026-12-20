@@ -1,5 +1,5 @@
 // One immutable input per import. Keep the existing per-buyer IndexedDB transaction.
-importScripts('buyer-match-engine.js?v=20261202bath1','buyer-results.js?v=20261220shared');
+importScripts('buyer-match-engine.js?v=20261220accuracy','buyer-results.js?v=20261220accuracy');
 let feed,ids;
 self.onmessage=async ({data})=>{
  try{

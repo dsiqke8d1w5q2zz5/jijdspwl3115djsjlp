@@ -22,8 +22,10 @@ function applyFeed(s,c,feed,observedAt,ids){const at=feed.generatedAt||observedA
  const incomingIds=ids||new Set(feed.listings.map(p=>p.id)),covered=new Set((feed.sources||[]).filter(x=>x.status==='ok').map(x=>x.id));for(const old of Object.values(s.items)){if(scoped&&!feed.incremental&&old.searchScope===scope&&covered.has(old.source)&&!incomingIds.has(old.id)&&stamp(at)>Math.max(stamp(old.seenAt),stamp(old.detailCheckedAt))){old.notInLatest=true;old.absenceEvidence={scope,at};}}
  for(const raw of feed.listings){let p=normalize(raw);if(!p.id)continue;const old=s.items[p.id];p=root.BuyerMatchEngine.mergeListingFields(old,p,at);const interesting=ds.some(d=>root.BuyerMatchEngine.evaluate(d,p).status!=='excluded');if(!old&&!interesting&&!feed.includeExcluded)continue;
   const seenAt=p.seenAt||at,eventAt=new Date(Math.max(stamp(observedAt),stamp(seenAt))).toISOString();if(old&&stamp(seenAt)<Math.max(stamp(old.seenAt||old.firstMatchedAt),stamp(old.absenceEvidence?.at)))continue;
-  const priceChanged=old&&Number.isFinite(old.price)&&Number.isFinite(p.price)&&p.price!==old.price,dropped=priceChanged&&p.price<old.price;
-  const detailKeys=['usage','usageEvidence','buildingType','type','elevator','rooms','availability','availabilityReason','detailCheckedAt'];if(old?.detailCheckedAt&&stamp(old.detailCheckedAt)>stamp(p.detailCheckedAt||p.seenAt||at)){for(const key of detailKeys)if(key in old)p[key]=old[key];}s.items[p.id]={...old,...p,notInLatest:false,absenceEvidence:null,searchScope:scoped?scope:old?.searchScope,firstMatchedAt:old?.firstMatchedAt||(interesting?eventAt:undefined),seenAt,priceDroppedAt:dropped?eventAt:priceChanged?undefined:old?.priceDroppedAt,priceBeforeDrop:dropped?old.price:priceChanged?undefined:old?.priceBeforeDrop,priceEvents:priceChanged?[...(old.priceEvents||[]),{at:seenAt,from:old.price,to:p.price}].slice(-30):old?.priceEvents||[]};
+  const previousPrice=old?.price>0?old.price:old?.lastKnownPrice;
+  const priceChanged=previousPrice>0&&p.price>0&&p.price!==previousPrice,dropped=priceChanged&&p.price<previousPrice;
+  p.lastKnownPrice=p.price>0?p.price:previousPrice;
+  const detailKeys=['usage','usageEvidence','buildingType','type','elevator','rooms','availability','availabilityReason','detailCheckedAt'];if(old?.detailCheckedAt&&stamp(old.detailCheckedAt)>stamp(p.detailCheckedAt||p.seenAt||at)){for(const key of detailKeys)if(key in old)p[key]=old[key];}s.items[p.id]={...old,...p,notInLatest:false,absenceEvidence:null,searchScope:scoped?scope:old?.searchScope,firstMatchedAt:old?.firstMatchedAt||(interesting?eventAt:undefined),seenAt,priceDroppedAt:dropped?eventAt:priceChanged?undefined:old?.priceDroppedAt,priceBeforeDrop:dropped?previousPrice:priceChanged?undefined:old?.priceBeforeDrop,priceEvents:priceChanged?[...(old.priceEvents||[]),{at:seenAt,from:previousPrice,to:p.price}].slice(-30):old?.priceEvents||[]};
  }
  const key=at+'|'+(feed.sources||[]).map(x=>x.id+':'+x.status).join(',');
  if(!feed.incremental&&!s.runs.some(x=>x.key===key))s.runs.unshift({key,at,total:feed.listings.length,sources:feed.sources||[]});
@@ -73,7 +75,7 @@ function importSession(feed){
  feed=buyerFeed(feed);
  let worker;
  try{
-  worker=new Worker('buyer-import-worker.js?v=20261220shared');
+  worker=new Worker('buyer-import-worker.js?v=20261220accuracy');
   worker.postMessage({feed});
  }catch{worker?.terminate();return null;}
  const fingerprint=feedKey(feed);
