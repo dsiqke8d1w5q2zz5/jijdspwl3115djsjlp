@@ -19,3 +19,8 @@
 .transcript-fields>.transcript-sources{margin:0 0 6px auto;align-self:flex-end;flex:0 1 auto;gap:3px 8px}
 
 .transcript-preview-total{font-size:16px;font-weight:700}
+
+.transcript-file-list>div{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid #e2e8f0}
+.transcript-file-list span{flex:1;min-width:0;overflow-wrap:anywhere}
+.transcript-file-list button{flex:none;font-size:14px;padding:6px 10px}
+.transcript-scroll .transcript-status{overflow-wrap:anywhere}

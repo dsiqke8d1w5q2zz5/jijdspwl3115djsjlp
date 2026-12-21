@@ -103,23 +103,47 @@
         const title=node('h2','匯入謄本');title.id='transcript-title';
         const head=node('div','','transcript-head'),close=button('×',()=>dialog.close(),'ui-close-icon');
         close.title='關閉';close.setAttribute('aria-label','關閉匯入謄本');head.append(title,close);
-        const intro=node('p','選取謄本 PDF → 核對結果 → 套入表單。可一次選多份。','transcript-muted');
+        const intro=node('p','可一次多選或分次加入 PDF。請先選齊謄本，再核對持分。','transcript-muted');
         const fileInput=node('input');fileInput.type='file';fileInput.accept='.pdf,application/pdf';fileInput.multiple=true;fileInput.setAttribute('aria-label','選取謄本 PDF');
         const status=node('p','','transcript-status');status.setAttribute('role','status');
         const review=node('div'),footer=node('div','','transcript-footer');
         const scroll=node('div','','transcript-scroll');
-        scroll.append(intro,fileInput,node('p','電子謄本 · 最多 20 檔／100 頁 · 僅在此裝置分析','transcript-muted'),status,review);
+        const fileList=node('div','','transcript-file-list');
+        scroll.append(intro,fileInput,fileList,node('p','電子謄本 · 最多 20 檔／100 頁 · 僅在此裝置分析','transcript-muted'),status,review);
         dialog.append(head,scroll,footer);
         let cancelled=false,files=[],urls=[],run=0;
         dialog.addEventListener('keydown',e=>e.stopPropagation());
         dialog.addEventListener('close',()=>{cancelled=true;run++;urls.forEach(URL.revokeObjectURL);dialog.remove();previousFocus?.focus();});
         document.body.append(dialog);dialog.showModal();fileInput.focus();
-        fileInput.onchange=async()=>{
+        let edited=false;
+        for(const area of [review,footer])area.addEventListener('input',()=>{edited=true;});
+        function syncPicker(){
+            const dt=new DataTransfer();
+            for(const file of files)dt.items.add(file);
+            fileInput.files=dt.files;
+        }
+        fileInput.onchange=()=>{
+            const added=Array.from(fileInput.files);
+            syncPicker();
+            if(!added.length)return;
+            if(files.length+added.length>20){status.textContent='最多 20 份 PDF，本次未加入。';return;}
+            if(added.some(f=>!f.name.toLowerCase().endsWith('.pdf'))){status.textContent='請選擇 PDF 檔案，本次未加入。';return;}
+            updateFiles([...files,...added]);
+        };
+        async function updateFiles(next){
+            if(fileInput.disabled)return;
+            if(edited&&!confirm('變更檔案會重新分析所有謄本，清除這次核對的修改。是否繼續？'))return;
+            edited=false;files=next;syncPicker();fileList.replaceChildren();
+            files.forEach((file,i)=>{
+                const row=node('div');
+                const remove=button('移除',()=>updateFiles(files.filter((_,j)=>i!==j)));
+                remove.setAttribute('aria-label','移除第 '+(i+1)+' 份 '+file.name);
+                row.append(node('span',(i+1)+'. '+file.name),remove);fileList.append(row);
+            });
             dialog.style.height='';
-            const token=++run;urls.forEach(URL.revokeObjectURL);urls=[];review.replaceChildren();footer.replaceChildren();files=Array.from(fileInput.files);
-            if(!files.length)return;
-            if(files.length>20){status.textContent='每次最多 20 份 PDF，請減少檔案數。';return;}
-            if(files.some(f=>!f.name.toLowerCase().endsWith('.pdf'))){status.textContent='請選擇 PDF 檔案。';return;}
+            const token=++run;urls.forEach(URL.revokeObjectURL);urls=[];review.replaceChildren();footer.replaceChildren();
+            if(!files.length){status.textContent='';fileInput.focus();return;}
+            fileList.inert=true;
             fileInput.disabled=true;status.textContent='準備分析…';
             try {
                 const extracted=await extract(files,text=>{if(token===run)status.textContent=text;},()=>cancelled||token!==run);
@@ -129,7 +153,7 @@
                 status.textContent=result.rows.length?'已分析 '+files.length+' 份 PDF，請核對以下資料。':'未找到可填入的面積資料。若為掃描 PDF，請改用可選取文字的電子謄本。';
                 render(result);
             } catch(e) {if(!cancelled)status.textContent='分析未完成：'+(e.message||'請重新選取檔案。');}
-            finally {fileInput.disabled=false;}
+            finally {fileInput.disabled=false;fileList.inert=false;}
         };
         function render(result) {
             const rows=result.rows.map(r=>({...r,selected:!r.blocked&&r.errors.length===0,verified:false}));
