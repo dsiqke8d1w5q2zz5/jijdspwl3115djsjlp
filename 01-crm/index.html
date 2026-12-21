@@ -953,7 +953,7 @@
                 <h2 id="filterTitle" style="display:none">全部客戶</h2>
                 <span class="archive-toggle" id="archiveToggle" style="display:none" onclick="toggleShowArchived()">顯示封存</span>
                 <button id="buyerMatchEntry" class="sort-sel" type="button" onclick="BuyerMatching.open()" hidden>買方需求配對</button>
-                <select class="sort-sel" id="sortSel" onchange="render()" style="margin-left:auto">
+                <select class="sort-sel" id="sortSel" onchange="saveListView();render()" style="margin-left:auto">
                     <option value="newest">最新加入</option>
                     <option value="oldest">最早加入</option>
                     <option value="name">姓名排序</option>
@@ -2993,8 +2993,29 @@ function unarchiveClient(id) {
     c.history.push({ type: 'unarchive', time: new Date().toISOString() });
     persist(); render();
 }
+const listViewMemory = new Map();
+function saveListView() {
+    if (!ARCHIVABLE.includes(curFilter)) return;
+    const prefs = {sort:document.getElementById('sortSel').value, showArchived};
+    listViewMemory.set(curFilter,prefs);
+    try { localStorage.setItem('crm.listView.v1.'+curFilter, JSON.stringify(prefs)); }
+    catch { showToast('無法儲存顯示設定，本次開啟期間仍會保留','error'); }
+}
+function restoreListView(type, sel) {
+    let prefs;
+    if (ARCHIVABLE.includes(type)) {
+        prefs = listViewMemory.get(type);
+        if (!prefs) {
+            try { prefs = JSON.parse(localStorage.getItem('crm.listView.v1.'+type)); }
+            catch { /* Invalid or unavailable storage: keep the default sort. */ }
+        }
+    }
+    if (Array.from(sel.options).some(o=>o.value===prefs?.sort)) sel.value=prefs.sort;
+    showArchived = prefs?.showArchived===true;
+    document.getElementById('archiveToggle').textContent = showArchived ? '隱藏封存' : '顯示封存';
+}
 function toggleShowArchived() {
-    showArchived = !showArchived;
+    showArchived = !showArchived; saveListView();
     document.getElementById('archiveToggle').textContent = showArchived ? '隱藏封存' : '顯示封存';
     render();
 }
@@ -3774,7 +3795,7 @@ const titles = { all:'總覽','經營買方':'買方','庫存屋主':'庫存','�
     } else {
         sortOpts = '<option value="nextSchedule">預計行程</option><option value="lastContact">最近聯絡</option><option value="name">姓名排序</option><option value="newest">最新加入</option>';
     }
-    sel.innerHTML = sortOpts;
+    sel.innerHTML = sortOpts; restoreListView(type, sel);
     render();
 }
 
