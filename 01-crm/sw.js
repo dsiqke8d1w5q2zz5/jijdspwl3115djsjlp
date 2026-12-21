@@ -1,4 +1,4 @@
-var CACHE_NAME = 'crm-v20261221land2';
+var CACHE_NAME = 'crm-v20261221land3';
 var URLS_TO_CACHE = [
   './buyer-import-worker.js?v=20261220history',
   './inventory-feed-scope.js?v=20261203scope1',
@@ -63,7 +63,7 @@ var URLS_TO_CACHE = [
   './area-editor.js?v=20261118tabs401',
   './area-editor.css?v=20261005audit210',
   './transcript-parser.js?v=20260917audit1',
-  './transcript-import.js?v=20261221land2',
+  './transcript-import.js?v=20261221land3',
   './transcript-import.css?v=20261221land2'
 ];
 
