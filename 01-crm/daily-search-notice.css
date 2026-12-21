@@ -16,3 +16,31 @@
 .daily-notice [data-retry-details]{background:#193b56;color:#fff;border-color:#193b56}
 
 .daily-notice-report .ds-performance{flex:none;max-height:24dvh;overflow:auto;font-size:13px;overflow-wrap:anywhere}.daily-notice-report .ds-performance p{margin:4px 0}
+
+.daily-source-summary{display:flex;gap:4px 18px;flex-wrap:wrap;color:#496680;font-size:13px;margin:0 0 6px;font-variant-numeric:tabular-nums}
+.daily-source-warning{color:#884a05;font-weight:600}
+.daily-reason{margin:4px 0;overflow-wrap:anywhere}
+.daily-reason summary{cursor:pointer;padding:3px 0}
+.daily-reason ul{display:flex;flex-wrap:wrap;gap:4px 24px}
+
+.daily-notice-report .daily-report-issue-content:has(.ds-detail-issues){max-height:min(28dvh,220px)}
+.daily-change-totals{font-size:13px;color:#46627c;line-height:1.5;padding:5px 8px;overflow-wrap:anywhere}
+.daily-notice-report .daily-notice-changes [role=tabpanel]:not([hidden]){overflow-y:auto;min-height:0}
+@media(max-height:620px),(max-width:600px){.daily-notice-report .daily-notice-body{overflow-y:auto}.daily-notice-report .daily-notice-changes{flex:none}.daily-notice-report .daily-report-issue-content{max-height:25dvh}}
+
+.daily-benchmark{color:#395975;font-size:13px;line-height:1.5;margin:0 0 6px;overflow-wrap:anywhere}
+
+.crm-compare{grid-column:1/-1;min-width:0;max-width:100%;flex-basis:100%;white-space:normal;overflow-wrap:anywhere;color:#175f74;font:500 14px/1.6 system-ui;text-align:left}
+.crm-compare summary{cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.crm-compare>div{padding:4px 0;border-top:1px solid #dae6ee}
+.crm-compare a{color:#115f82;font-weight:600}
+.crm-compare :is(summary,a):focus-visible{outline:2px solid #1868a2;outline-offset:2px}
+
+.daily-audit{margin:4px 0 8px;font:400 14px/1.55 system-ui;color:#385674;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.daily-audit>summary{cursor:pointer;color:#165d82;font-weight:600}
+.daily-audit>summary:focus-visible{outline:2px solid #165d82;outline-offset:2px}
+.daily-audit>div{display:grid;grid-template-columns:4em 1fr 1.2fr 1.4fr 1fr;gap:3px 12px;padding:6px 0;border-bottom:1px solid #dde7ee}
+.daily-audit>div>span:first-child{font-weight:700}
+.daily-audit p{margin:5px 0;font-size:13px}
+@media(max-width:1050px){.daily-audit>div{grid-template-columns:4em 1fr 1fr}.daily-audit>div>span:nth-child(4){grid-column:2}}
+@media(max-width:680px){.daily-audit>div{grid-template-columns:3em minmax(0,1fr)}.daily-audit>div>span:not(:first-child){grid-column:2}}
