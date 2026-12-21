@@ -101,17 +101,59 @@ function priceSummary(p){
  if(!(initial>0&&current>0))return '';
  const money=n=>Number(n).toLocaleString('zh-TW',{maximumFractionDigits:2});
  const net=initial-current;
- return '首次記錄 '+money(initial)+' 萬 · 現價 '+money(current)+' 萬'+(net?' · 累計'+(net>0?'降':'漲')+money(Math.abs(net))+' 萬（'+(Math.abs(net)*100/initial).toFixed(1)+'%）':'');
+ return '首次記錄 '+money(initial)+' 萬'+(events.length&&Number(events.at(-1).to)===current?' · 上次 '+money(events.at(-1).from)+' 萬':'')+' · 現價 '+money(current)+' 萬'+(net?' · 累計'+(net>0?'降':'漲')+money(Math.abs(net))+' 萬（'+(Math.abs(net)*100/initial).toFixed(1)+'%）':'');
 }
 function priceDetails(p){
+ const drop=(p.priceEvents||[]).filter(e=>+e.from>+e.to&&+e.to>0).at(-1);
+ const when=Date.parse(drop?.at);
+ const latest=Number.isFinite(when)?' · 最近降價 '+new Date(when).toLocaleDateString('zh-TW',{timeZone:'Asia/Taipei'}):'';
  const lines=(p.priceEvents||[]).filter(e=>e.from>0&&e.to>0&&e.from!==e.to).slice().reverse().map(e=>{
   const t=Date.parse(e.at);
   const date=Number.isFinite(t)?new Date(t).toLocaleDateString('zh-TW',{timeZone:'Asia/Taipei'}):'日期待確認';
   return '<li>'+date+'　'+Number(e.from).toLocaleString('zh-TW')+' → '+Number(e.to).toLocaleString('zh-TW')+' 萬</li>';
  });
- return lines.length?'<details class="crm-price-history"><summary>'+(priceSummary(p)||'歷次開價（目前價格待確認）')+'</summary><ol>'+lines.join('')+'</ol></details>':'';
+ return lines.length?'<details class="crm-price-history"><summary>'+((priceSummary(p)||'歷次開價（目前價格待確認）')+latest).split(' · ').map(part=>'<span style="display:inline-block">'+part+'</span>').join(' · ')+'</summary><ol>'+lines.join('')+'</ol></details>':'';
 }
 function sortValue(p,field){const area=num(p.area),price=num(p.price);if(field==='unit')return area>0&&price>0?price/area:null;const value=num(p[field]);return value!==null&&(field==='age'?value>=0:value>0)?value:null;}
 function sortGroups(groups,order,ack){const [field,direction]=String(order).split(':'),numeric=['area','price','unit','age'].includes(field)&&['asc','desc'].includes(direction);return groups.map((g,i)=>({g,i,v:numeric?sortValue(g[0].p,field):null,fresh:ack!==undefined&&g.some(({p})=>Date.parse(p.firstMatchedAt)>ack||(Date.parse(p.priceDroppedAt)>ack&&p.priceBeforeDrop>p.price))})).sort((a,b)=>Number(b.fresh)-Number(a.fresh)||(numeric?(a.v===null?(b.v===null?a.i-b.i:1):b.v===null?-1:(a.v-b.v)*(direction==='asc'?1:-1)||a.i-b.i):a.i-b.i)).map(x=>x.g);}
-const api={lineage,priceSummary,priceDetails,same,group,warnings,sortValue,sortGroups};if(typeof module!=='undefined')module.exports=api;root.BuyerGrouping=api;
+
+function comparisonIndex(rows,separate=[]){
+ const blocked=new Set(separate),buckets=new Map(),index=new Map();
+ const sites={'591':'sale.591.com.tw',sinyi:'www.sinyi.com.tw',yungching:'buy.yungching.com.tw'};
+ for(const p of rows){
+  if(!p.id||blocked.has(p.id)||p.kind==='transaction'||p.missingScans||!(Number(p.price)>0&&Number.isFinite(+p.price)))continue;
+  if(p.availability&&!['available','active'].includes(p.availability)||p.source==='591'&&!p.availability)continue;
+  let url;try{url=new URL(p.url)}catch{continue}
+  if(url.origin!=='https://'+sites[p.source]||!Object.hasOwn(sites,p.source)||url.username||url.password||url.pathname==='/')continue;
+  const f=facts(p);
+  if(!f.floor||!f.area||!(f.unit&&f.number))continue;
+  const key=JSON.stringify([f.city,f.district,f.road,f.section,f.lane,f.alley,f.number,f.floor,f.unit]);
+  if(!buckets.has(key))buckets.set(key,[]);
+  buckets.get(key).push({f,p,url:url.href});
+ }
+ for(const bucket of buckets.values()){
+  if(new Set(bucket.map(x=>x.p.source)).size<2)continue;
+  const compatible=(a,b)=>a.f.road&&strongEvidence(a.f,b.f)&&
+   ['parking','parkingType','parkingArea','parkingPrice'].every(k=>a.p[k]==null||b.p[k]==null||a.p[k]===b.p[k]);
+  const sets=[];
+  for(const x of bucket){
+   let group=sets.find(g=>g.every(y=>compatible(x,y)));
+   if(!group)sets.push(group=[]);
+   group.push(x);
+  }
+  for(const group of sets){
+   if(new Set(group.map(x=>x.p.source)).size<2)continue;
+   group.sort((a,b)=>a.p.price-b.p.price);
+   for(const {p} of group)index.set(p.id,group);
+  }
+ }
+ return index;
+}
+function comparisonHtml(group){
+ if(!group?.length)return '';
+ const money=n=>Number(n).toLocaleString('zh-TW',{maximumFractionDigits:2}),low=+group[0].p.price;
+ return '<details class="crm-compare"><summary>跨站最低 '+money(low)+' 萬 · 價差 '+money(group.at(-1).p.price-low)+' 萬</summary>'+
+ group.map(({p,url})=>'<div><a target="_blank" rel="noopener noreferrer" href="'+url.replaceAll('&','&amp;').replaceAll('"','&quot;')+'">'+({'591':'591',sinyi:'信義',yungching:'永慶'})[p.source]+' '+money(p.price)+' 萬 ↗</a>'+priceDetails(p)+'</div>').join('')+'</details>';
+}
+const api={comparisonIndex,comparisonHtml,lineage,priceSummary,priceDetails,same,group,warnings,sortValue,sortGroups};if(typeof module!=='undefined')module.exports=api;root.BuyerGrouping=api;
 })(typeof window==='undefined'?globalThis:window);

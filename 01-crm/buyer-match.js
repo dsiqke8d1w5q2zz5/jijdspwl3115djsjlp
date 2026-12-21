@@ -313,6 +313,14 @@ function setupReview(owner){
 function compactResultCards(rows=BuyerResults.rows(current()),target=$('bmResults'),reviewMode=false){
  const results=target,listings=listingKindCache?.rows===rows&&listingKindCache.listings||new Map(rows.map(p=>[p.id,p])),ack=Date.parse(current()?.buyerMatching?.acknowledgedAt)||0;
  const separate=JSON.stringify(current()?.buyerMatching?.separateListings||[]);if(listingKindCache?.rows!==rows||listingKindCache.separate!==separate)listingKindCache={rows,separate,listings,kinds:BuyerSchedule.listingKinds(current(),rows)};const listingKinds=listingKindCache.kinds;
+ const stQuotes=current()?.buyerMatching||{};
+ const blockedQuotes=new Set([...(stQuotes.hidden||[]),...(stQuotes.separateListings||[]),...Object.keys(stQuotes.tracking||{}).filter(id=>stQuotes.tracking[id]?.status==='rejected')]);
+ const quoteKey=JSON.stringify([...blockedQuotes]);
+ if(listingKindCache.quoteKey!==quoteKey){
+  listingKindCache.quotes=BuyerGrouping.comparisonIndex(rows,blockedQuotes);
+  listingKindCache.quoteKey=quoteKey;
+ }
+ const quotes=listingKindCache.quotes;
  function mark(card,items){let marker=card.querySelector(':scope > .bm-change-marker');if(!marker){marker=document.createElement('div');marker.className='bm-change-marker';card.prepend(marker);}const status=items.map(p=>({...systemStatus(p),listingKind:listingKinds.get(p.id)})).sort((a,b)=>b.at-a.at)[0];marker.innerHTML='<span class="'+(status.today?(status.kind==='降價'?'bm-change-drop':'bm-change-new'):'bm-system-date')+'" title="系統紀錄日期，非原站實際發生日期">'+(status.today?(status.kind==='上市'?({'部分新上市':'新增刊登','疑似重刊':'疑似重刊'}[status.listingKind]||'首次收錄'):status.kind==='重新上架'?'重新上架':'新'+status.kind):statusTime(status.at?new Date(status.at).toISOString():null))+'</span>';}
 
  results.querySelectorAll('.bm-card').forEach(card=>{
@@ -339,7 +347,10 @@ function compactResultCards(rows=BuyerResults.rows(current()),target=$('bmResult
    panel.append(note);const priorLog=BuyerGrouping.priceDetails(prior);if(priorLog)note.insertAdjacentHTML('beforeend',priorLog);
   }
   panel.append(track,card.querySelector('footer'));const revoke=head.querySelector('[data-action=unconfirm]');if(revoke){revoke.textContent='撤回整組人工確認';panel.append(revoke);}panel.querySelector('[data-action=hide]')?.remove();
-  top.remove();meta.remove();card.replaceChildren(photo,head,sub,detail);if(reviewMode)reviewInfo(card,sourceListing,verdict,demands(current())[demandIndex]);mark(card,[listings.get(card.dataset.id)||{}]);
+  top.remove();meta.remove();card.replaceChildren(photo,head,sub,detail);
+  const comparison=BuyerGrouping.comparisonHtml(quotes.get(sourceListing.id));
+  if(comparison)card.insertAdjacentHTML('beforeend',comparison);
+  if(reviewMode)reviewInfo(card,sourceListing,verdict,demands(current())[demandIndex]);mark(card,[listings.get(card.dataset.id)||{}]);
  });
  results.querySelectorAll('.bm-property-group').forEach(group=>{
   const heading=group.querySelector('.bm-group-heading'),card=group.querySelector('.bm-card'),sub=card.querySelector('.bm-row-sub'),variants=group.querySelector('.bm-variants');

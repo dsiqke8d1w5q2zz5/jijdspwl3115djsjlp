@@ -16,12 +16,17 @@ function sync(c,rows,save,now=new Date()){
  if(!c||c._deleted||c.archived||c.buyerMatching?.auto!==true)return false;
  const date=day(now),state=c.buyerMatching,ack=Date.parse(state.acknowledgedAt)||0,ds=c.bDemands?.length?c.bDemands:[c];
  const id='buyer-match:'+c.id+':'+date,old=c.searchReportEvents,items=structuredClone(old||[]),existing=items.find(s=>s.id===id);
- const events={},matched=new Map();let kindsById;
+ const priorities={},events={},matched=new Map();let kindsById;
  for(const p of rows){
   if(state.hidden?.includes(p.id)||state.tracking?.[p.id]?.status==='rejected')continue;
   for(const [kind,stamp] of [['New',p.firstMatchedAt],['Down',p.priceDroppedAt],['重新上架',p.relistedAt]]){
-   if((Date.parse(stamp)>ack||existing?.matchEvents?.[p.id+'|'+kind+'|'+stamp])&&day(stamp)===date){const ok=ds.map(d=>root.BuyerMatchEngine.evaluate(d,p).status!=='excluded');if(!ok.some(Boolean))continue;
-   events[p.id+'|'+kind+'|'+stamp]=kind==='New'?(kindsById??=listingKinds(c,rows)).get(p.id):kind;ds.forEach((d,i)=>{if(ok[i]&&root.schedulePropertyRef)matched.set(d.propertyKey||String(i),root.schedulePropertyRef(c,{...d,areaDisplay:d.areaDisplay||[...(d.areaCities||[]),...(d.areaDists||[])].join('、')},'經營買方'));});}
+   if((Date.parse(stamp)>ack||existing?.matchEvents?.[p.id+'|'+kind+'|'+stamp])&&day(stamp)===date){const statuses=ds.map(d=>root.BuyerMatchEngine.evaluate(d,p).status),ok=statuses.map(status=>status!=='excluded');if(!ok.some(Boolean))continue;
+   const eventId=p.id+'|'+kind+'|'+stamp;
+   events[eventId]=kind==='New'?(kindsById??=listingKinds(c,rows)).get(p.id):kind;
+   const down=kind==='Down';
+   priorities[eventId]=events[eventId]==='New'&&statuses.includes('matched')?1:
+    down&&p.price>0&&p.price<=p.priceBeforeDrop*0.95?2:down?4:5;
+   ds.forEach((d,i)=>{if(ok[i]&&root.schedulePropertyRef)matched.set(d.propertyKey||String(i),root.schedulePropertyRef(c,{...d,areaDisplay:d.areaDisplay||[...(d.areaCities||[]),...(d.areaDists||[])].join('、')},'經營買方'));});}
   }
  }
  if(!Object.keys(events).length)return false;
@@ -30,7 +35,7 @@ function sync(c,rows,save,now=new Date()){
  const all={...existing?.matchEvents,...events},kinds=new Set(Object.values(all));
  const memo='有 '+['New','部分新上市','疑似重刊','重新上架','Down'].filter(kind=>kinds.has(kind)).map(k=>({New:'首次收錄',部分新上市:'新增刊登',Down:'降價'})[k]||k).join('、')+' 物件';
  // A genuinely new event reopens today's reminder; replaying a completed/deleted event never does.
- const refs=[...new Map([...(existing?.matchDemandRefs||[]),...matched.values()].map(r=>[r.propertyKey||r.fingerprint,r])).values()];const entry={...existing,...(refs.length===1?{propertyRef:refs[0],schedType:'經營買方'}:{}),id,date:existing?.date||date,time:existing?.time||'',memo,matchDemandRefs:[...new Map([...(existing?.matchDemandRefs||[]),...matched.values()].map(r=>[r.propertyKey||r.fingerprint,r])).values()],matchEvents:all,_deleted:existing&&Object.keys(events).every(k=>existing.matchEvents?.[k])?existing._deleted:false,updatedAt:now.toISOString()};
+ const refs=[...new Map([...(existing?.matchDemandRefs||[]),...matched.values()].map(r=>[r.propertyKey||r.fingerprint,r])).values()];const entry={...existing,...(refs.length===1?{propertyRef:refs[0],schedType:'經營買方'}:{}),id,date:existing?.date||date,time:existing?.time||'',memo,matchDemandRefs:[...new Map([...(existing?.matchDemandRefs||[]),...matched.values()].map(r=>[r.propertyKey||r.fingerprint,r])).values()],matchEvents:all,matchPriority:{...existing?.matchPriority,...priorities},_deleted:existing&&Object.keys(events).every(k=>existing.matchEvents?.[k])?existing._deleted:false,updatedAt:now.toISOString()};
  if(existing)Object.assign(existing,entry);else items.push(entry);
  c.searchReportEvents=items;
  if(!save()){c.searchReportEvents=old;return false;}

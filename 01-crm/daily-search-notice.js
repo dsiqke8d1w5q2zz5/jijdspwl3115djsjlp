@@ -33,13 +33,34 @@ function changes(day,selected,pending=false){
  for(const row of [...(c.schedules||[]).filter(x=>typeof isAutomaticSearchReminder==='function'&&isAutomaticSearchReminder(x)),...(c.searchReportEvents||[])]){if(row.date!==day||row._deleted)continue;const old=items.get(row.id);items.set(row.id,{...old,...row,marketEvents:{...old?.marketEvents,...row.marketEvents},matchEvents:{...old?.matchEvents,...row.matchEvents}});}
  for(const row of items.values()){const inventory=String(row.id).startsWith('inventory-watch:');
  if(!inventory&&(c.buyerMatching?.auto!==true||!hasType(c,'經營買方')))continue;
- const events=Object.fromEntries(Object.entries((inventory?row.marketEvents:row.matchEvents)||{}).filter(([id])=>!c.searchReportSuppressions?.[id])),counts={};for(const kind of Object.values(events))counts[kind]=(counts[kind]||0)+1;
- const reviewId=JSON.stringify([String(c.id),row.id]),signature=JSON.stringify(Object.entries(events).sort(([a],[b])=>a.localeCompare(b))),isReviewed=reviewCovers(savedReviews[reviewId],events);
+ const allEvents=Object.fromEntries(Object.entries((inventory?row.marketEvents:row.matchEvents)||{}).filter(([id])=>{
+  if(c.searchReportSuppressions?.[id])return false;
+  if(inventory)return true;
+  const listing=id.split('|')[0],state=c.buyerMatching;
+  return !state?.hidden?.includes(listing)&&state?.tracking?.[listing]?.status!=='rejected';
+ }));
+ const reviewId=JSON.stringify([String(c.id),row.id]),signature=JSON.stringify(Object.entries(allEvents).sort(([a],[b])=>a.localeCompare(b))),isReviewed=reviewCovers(savedReviews[reviewId],allEvents);
+ let seen={};
+ try{seen=Object.fromEntries(JSON.parse(savedReviews[reviewId]));}catch{}
+ const events=isReviewed?allEvents:Object.fromEntries(Object.entries(allEvents).filter(([id,kind])=>seen[id]!==kind));
+ const counts={};for(const kind of Object.values(events))counts[kind]=(counts[kind]||0)+1;
  const labels={New:'首次收錄',部分新上市:'新增刊登',疑似重刊:'疑似重刊',Down:'降價',已下架:isReviewed?'已下架':'新下架',其中一筆已下架:isReviewed?'部分刊登下架':'部分新下架',成交:'新公布成交',成交更正:'成交更正',重新上架:'重新上架'};
- const ordered=Object.entries(counts).sort(([a],[b])=>changePriority(a)-changePriority(b));const badges=ordered.map(([kind,n])=>{const tone=kind==='New'||kind==='部分新上市'||kind==='疑似重刊'||kind==='重新上架'?'new':kind==='Down'?'price':/下架/.test(kind)?'off':'trade';return '<span data-change-event="'+esc(kind)+'" class="daily-change-badge daily-change-'+tone+'">'+esc(labels[kind]||kind)+' <b>'+n+'</b> 筆</span>';}).join('');if(badges)groups[inventory?1:0][1].push({isReviewed,priority:Math.min(...ordered.map(([kind])=>changePriority(kind))),html:'<li class="daily-change-item'+(isReviewed?' daily-change-reviewed':'')+'"><button type="button" class="daily-change-row" data-change-client="'+esc(c.id)+'" data-change-record="'+esc(row.id)+'" data-change-kind="'+(inventory?'inventory':'buyers')+'"><b class="daily-change-name">'+esc(c.sName||c.name||'')+'</b><span class="daily-change-property">'+esc(row.propertyRef?.label||'')+'</span><span class="daily-change-badges">'+badges+'</span><span class="daily-change-arrow" aria-hidden="true">›</span></button><button type="button" class="daily-add-schedule" data-schedule-client="'+esc(c.id)+'" data-schedule-record="'+esc(row.id)+'" '+((c.schedules||[]).some(x=>!x._deleted&&x.sourceReportKey===row.id)?'disabled':'')+'>'+((c.schedules||[]).some(x=>!x._deleted&&x.sourceReportKey===row.id)?'已加入':'加入行程')+'</button><button type="button" class="daily-review" data-review-key="'+esc(reviewId)+'" data-review-signature="'+esc(signature)+'" aria-pressed="'+isReviewed+'" title="'+(isReviewed?'撤回已看標記':'標記已看')+'">'+(isReviewed?'撤回':'✓ 已看')+'</button></li>'});}}
+ const ordered=Object.entries(counts).sort(([a],[b])=>changePriority(a)-changePriority(b));const badges=ordered.map(([kind,n])=>{const tone=kind==='New'||kind==='部分新上市'||kind==='疑似重刊'||kind==='重新上架'?'new':kind==='Down'?'price':/下架/.test(kind)?'off':'trade';return '<span data-change-event="'+esc(kind)+'" class="daily-change-badge daily-change-'+tone+'">'+esc(labels[kind]||kind)+' <b>'+n+'</b> 筆</span>';}).join('');if(badges)groups[inventory?1:0][1].push({isReviewed,counts,priority:Object.entries(events).reduce((rank,[id,kind])=>Math.min(rank,
+ inventory?(['Down','New','部分新上市'].includes(kind)?3:6+changePriority(kind)):
+ kind==='Down'&&c.buyerMatching?.saved?.includes(id.split('|')[0])?0:
+ (row.matchPriority?.[id]??(4+changePriority(kind)))),Infinity),html:'<li class="daily-change-item'+(isReviewed?' daily-change-reviewed':'')+'"><button type="button" class="daily-change-row" data-change-client="'+esc(c.id)+'" data-change-record="'+esc(row.id)+'" data-change-kind="'+(inventory?'inventory':'buyers')+'"><b class="daily-change-name">'+esc(c.sName||c.name||'')+'</b><span class="daily-change-property">'+esc(row.propertyRef?.label||'')+'</span><span class="daily-change-badges">'+badges+'</span><span class="daily-change-arrow" aria-hidden="true">›</span></button><button type="button" class="daily-add-schedule" data-schedule-client="'+esc(c.id)+'" data-schedule-record="'+esc(row.id)+'" '+((c.schedules||[]).some(x=>!x._deleted&&x.sourceReportKey===row.id)?'disabled':'')+'>'+((c.schedules||[]).some(x=>!x._deleted&&x.sourceReportKey===row.id)?'已加入':'加入行程')+'</button><button type="button" class="daily-review" data-review-key="'+esc(reviewId)+'" data-review-signature="'+esc(signature)+'" aria-pressed="'+isReviewed+'" title="'+(isReviewed?'撤回已看標記':'標記已看')+'">'+(isReviewed?'撤回':'✓ 已看')+'</button></li>'});}}
  groups.forEach(([,rows])=>rows.sort((a,b)=>Number(a.isReviewed)-Number(b.isReviewed)||a.priority-b.priority));
- const active=selected??(groups[0][1].length?0:groups[1][1].length?1:0);
- return '<section class="daily-notice-changes" data-selected="'+active+'"><div class="daily-change-tabs" role="tablist" aria-label="切換變動類別">'+groups.map(([name,rows],i)=>'<button type="button" role="tab" id="dailyChangeTab'+i+'" data-change-tab="'+i+'" aria-selected="'+(i===active)+'" aria-controls="dailyChangePanel'+i+'" tabindex="'+(i===active?0:-1)+'">'+name+' <span>('+rows.filter(r=>!r.isReviewed).length+'／'+rows.length+' 未看)</span></button>').join('')+'</div>'+groups.map(([name,rows],i)=>'<div role="tabpanel" id="dailyChangePanel'+i+'" aria-labelledby="dailyChangeTab'+i+'" '+(i===active?'':'hidden')+'>'+(rows.length?'<ul class="daily-change-list">'+rows.map(row=>row.html).join('')+'</ul>':'<p class="daily-change-empty">'+(pending?'正在整理搜尋結果；完成後會顯示變動紀錄。':'尚無已保存的變動')+'</p>')+'</div>').join('')+'</section>';
+ const unread=groups.findIndex(([,rows])=>rows.some(row=>!row.isReviewed));
+ const recap=rows=>{
+  if(rows.length<2)return '';
+  const counts={};
+  for(const row of rows)for(const [key,n] of Object.entries(row.counts||{}))counts[key]=(counts[key]||0)+n;
+  const totals=[['新增刊登',counts['部分新上市']],['降價',counts.Down],['下架',counts['已下架']],['首次收錄',counts.New]];
+  const text=totals.filter(([,n])=>n).map(([name,n])=>name+' '+n).join('　');
+  return text?'<div class="daily-change-totals">本頁合計　'+text+'</div>':'';
+ };
+ const active=selected??(unread>=0?unread:groups[0][1].length?0:groups[1][1].length?1:0);
+ return '<section class="daily-notice-changes" data-selected="'+active+'"><div class="daily-change-tabs" role="tablist" aria-label="切換變動類別">'+groups.map(([name,rows],i)=>'<button type="button" role="tab" id="dailyChangeTab'+i+'" data-change-tab="'+i+'" aria-selected="'+(i===active)+'" aria-controls="dailyChangePanel'+i+'" tabindex="'+(i===active?0:-1)+'">'+name+' <span>('+rows.filter(r=>!r.isReviewed).length+'／'+rows.length+' 未看)</span></button>').join('')+'</div>'+groups.map(([name,rows],i)=>'<div role="tabpanel" id="dailyChangePanel'+i+'" aria-labelledby="dailyChangeTab'+i+'" '+(i===active?'':'hidden')+'>'+recap(rows)+(rows.length?'<ul class="daily-change-list">'+rows.map(row=>row.html).join('')+'</ul>':'<p class="daily-change-empty">'+(pending?'正在整理搜尋結果；完成後會顯示變動紀錄。':'尚無已保存的變動')+'</p>')+'</div>').join('')+'</section>';
 }
 function selectChangeTab(view,index){const section=view.querySelector('.daily-notice-changes');if(!section)return;section.dataset.selected=index;section.querySelectorAll('[data-change-tab]').forEach((tab,i)=>{tab.setAttribute('aria-selected',String(i===index));tab.tabIndex=i===index?0:-1;});section.querySelectorAll('[role="tabpanel"]').forEach((panel,i)=>panel.hidden=i!==index);}
 
@@ -105,24 +126,81 @@ function bindFullScan(view){
  };
 }
 function shell(){const view=document.createElement('dialog');view.className='daily-notice';view.setAttribute('aria-labelledby','dailyNoticeTitle');dialog=view;document.body.append(view);view.addEventListener('click',e=>{if(e.target.closest('[data-close]'))view.close();const member=e.target.closest('[data-open-member]');if(member)openMember(view,member.dataset.openMember);const tab=e.target.closest('[data-change-tab]');if(tab)selectChangeTab(view,Number(tab.dataset.changeTab));const row=e.target.closest('[data-change-client]');if(row)openChange(view,row,e.target.closest('[data-change-event]')?.dataset.changeEvent);const schedule=e.target.closest('[data-schedule-record]');if(schedule)addSchedule(view,schedule);const review=e.target.closest('[data-review-key]');if(review)markReviewed(view,review);});view.addEventListener('keydown',e=>{const tab=e.target.closest('[data-change-tab]');if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const index=e.key==='Home'?0:e.key==='End'?1:1-Number(tab.dataset.changeTab);selectChangeTab(view,index);view.querySelector('[data-change-tab="'+index+'"]').focus();});view.addEventListener('close',()=>{view.remove();if(dialog===view)dialog=null;},{once:true});return view;}
-function compactReport(view){
+const reportSources={yungching:'永慶',sinyi:'信義','591':'591'};
+function groupedScopeIssues(scopes=[]){
+ const buckets=new Map();
+ for(const item of scopes){
+  const reason=item.reason||(item.status==='unknown'?'完成狀態尚未核實':'尚未完成');
+  const key=JSON.stringify([item.source,reason]);
+  if(!buckets.has(key))buckets.set(key,{source:item.source,reason,areas:[]});
+  buckets.get(key).areas.push([item.district,item.keyword,item.channel].filter(Boolean).join(' · ')||'未指定區域');
+ }
+ return [...buckets.values()].map(({source,reason,areas})=>'<details class="daily-reason"><summary>'+esc(reportSources[source]||source)+' · '+areas.length+' 個範圍 · '+esc(reason)+'</summary><ul>'+areas.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>').join('');
+}
+function compactReport(view,r){
  view.classList.add('daily-notice-report');
  const body=view.querySelector('.daily-notice-body'),status=body.querySelector('.daily-notice-status'),time=status.nextElementSibling,groups=body.querySelector('.daily-notice-groups'),changes=body.querySelector('.daily-notice-changes');
  const summary=document.createElement('div');summary.className='daily-report-summary';const line=document.createElement('div');line.className='daily-report-summary-line';body.prepend(summary);line.append(status,time);summary.append(line,groups);
+ const strip=document.createElement('div');strip.className='daily-source-summary';
+ for(const src of r.sources||[]){
+  if(!src.total)continue;
+  const stat=r.performance?.sources?.[src.id],ms=stat?.wallMs;
+  const item=document.createElement('span');
+  const failed=src.failed||src.unknown||src.deliveryStatus==='partial'||r.detailIssues?.some(x=>x.source===src.id);
+  const duration=Number.isFinite(ms)&&ms>=0?' · '+(ms>=60000?Math.floor(ms/60000)+' 分 '+Math.floor(ms%60000/1000)+' 秒':Math.ceil(ms/1000)+' 秒'):'';
+  item.textContent=(reportSources[src.id]||src.id)+' '+src.completed+'/'+src.total+(failed?' 待確認':'')+duration;
+  item.title='已完成範圍／全部範圍，時間為該來源從開始到交付的耗時，各站可同時執行';
+  if(failed)item.className='daily-source-warning';strip.append(item);
+ }
+ if(strip.children.length)summary.append(strip);
+ const audit=document.createElement('details');audit.className='daily-audit';
+ const head=document.createElement('summary');head.textContent='各站核對與耗時';
+ audit.append(head);
+ const seconds=n=>(n/1000).toLocaleString('zh-TW',{maximumFractionDigits:1})+' 秒';
+ for(const src of r.sources||[]){
+  const stat=r.performance?.sources?.[src.id];
+  if(!stat||!src.total||!Number.isFinite(stat.pages))continue;
+  const row=document.createElement('div');
+  const cell=text=>{const span=document.createElement('span');for(const part of text.split(' · ')){const label=document.createElement('span');label.style.display='inline-block';label.textContent=part;if(span.childNodes.length)span.append(' · ');span.append(label);}row.append(span);};
+  cell(reportSources[src.id]||src.id);
+  cell('讀取 '+stat.pages+' 頁次'+(Number.isFinite(src.count)?' · 收錄 '+src.count+' 筆':''));
+  cell([['verifiedTotals','筆數核符'],['endOnly','僅確認末頁'],['auditFailed','核對失敗'],['covered','共用結果']].filter(([k])=>stat[k]>0).map(([k,name])=>name+' '+stat[k]).join(' · ')||'無核對紀錄');
+  cell('清單 '+seconds(stat.listMs||0)+' · 補讀 '+seconds(stat.detailMs||0)+'（'+(stat.detailChecks||0)+' 筆）');
+  cell(stat.retries?'重試 '+stat.retries+' 次 · 恢復 '+((stat.recovered||0)+(stat.auditRecovered||0))+' 次':'未重試');
+  audit.append(row);
+ }
+ if(audit.children.length>1){
+  const note=document.createElement('p');
+  note.textContent='核對以搜尋範圍計。原站未提供總筆數時，僅能確認末頁。清單和補讀為累計工時，可同時執行。'+(r.performance.retryIdleMs?'本輪等待重試 '+seconds(r.performance.retryIdleMs)+'。':'');
+  audit.append(note);summary.append(audit);
+ }
+ const cmp=r.performance?.comparison;
+ if(cmp&&r.status==='completed'&&Number.isFinite(cmp.wallDelta)&&Number.isFinite(cmp.detailDelta)){
+  const line=document.createElement('div');line.className='daily-benchmark';
+  const seconds=Math.round(Math.abs(cmp.wallDelta)/1000);
+  const elapsed=seconds>=60?Math.floor(seconds/60)+' 分 '+seconds%60+' 秒':seconds+' 秒';
+  const diff=seconds?(cmp.wallDelta<0?'快 ':'慢 ')+elapsed:'耗時相同';
+  const checks=cmp.detailDelta?(cmp.detailDelta<0?'少補讀 ':'多補讀 ')+Math.abs(cmp.detailDelta)+' 筆':'補讀筆數相同';
+  line.textContent=cmp.same?'較前一天（'+cmp.day+'）'+diff+'，'+checks:'與前一天的搜尋條件不同，略過比較';
+  summary.append(line);
+ }
  const issueNodes=[];for(let node=summary.nextSibling;node&&node!==changes;node=node.nextSibling)issueNodes.push(node);
- if(issueNodes.length){const fold=document.createElement('details');fold.className='daily-report-issues';fold.innerHTML='<summary>查看未完成對象與原因</summary><div class="daily-report-issue-content"></div>';fold.lastElementChild.append(...issueNodes);const links=fold.querySelector('.ds-detail-issues');if(links)fold.lastElementChild.prepend(links);summary.after(fold);}
+ if(issueNodes.length){const fold=document.createElement('details');fold.className='daily-report-issues';fold.innerHTML='<summary>查看未完成對象與原因</summary><div class="daily-report-issue-content"></div>';fold.lastElementChild.append(...issueNodes);const links=fold.querySelector('.ds-detail-issues');if(links)fold.lastElementChild.prepend(links);fold.lastElementChild.prepend(...fold.querySelectorAll('.daily-reason'));const label=fold.querySelector('summary');
+ const counts=[r.scopes?.length?r.scopes.length+' 個範圍':'',r.detailIssues?.length?r.detailIssues.length+' 筆補讀':''].filter(Boolean);
+ label.textContent=counts.length?'查看未完成原因 · '+counts.join('、'):'查看來源與搜尋說明';
+ summary.after(fold);}
 }
 function show(data,id,manual=false,target=null){if((dialog&&dialog!==target)||(!manual&&known(id)))return;const r=data.report,running=r.status==='running';dialog=target||shell();const view=dialog;view._stopReconcile?.();const selectedTab=view.querySelector('.daily-notice-changes')?.dataset.selected;view.dataset.day=data.day;
 const groups=[['買方配案',r.buyers,'位'],['物件追蹤',r.inventory,'件']],members=(r.members||[]).filter(m=>!m.completed);
-dialog.innerHTML='<header><h2 id="dailyNoticeTitle">早上自動搜尋結果</h2><button data-close aria-label="關閉">×</button></header><div class="daily-notice-body"><strong class="daily-notice-status">'+(running?(r.scanMode==='incremental'?'日常更新中，可先查看結果':'完整核對中，可先查看結果'):r.status==='completed'?(r.scanMode==='incremental'?'日常更新完成（非完整核對）':'全部完成'):'部分未完成')+'</strong><p>'+esc(running?'開始 '+new Date(r.startedAt).toLocaleString('zh-TW')+'；尚未結束。':timing(r))+'</p><div class="daily-notice-groups">'+groups.map(([name,g,unit])=>'<div><b>'+name+'</b><span>'+(g?.total?g.completed+' / '+g.total+' '+unit+(r.scanMode==='incremental'?'已更新':'完成'):'本次無執行對象')+'</span></div>').join('')+'</div>'+(members.length?'<h3>需查看的對象</h3><ul>'+members.map(m=>'<li><button type="button" class="daily-member-link" data-open-member="'+esc(m.id)+'"><span>'+esc(memberName(m))+'</span><span class="daily-member-action">查看進度 ›</span></button></li>').join('')+'</ul>':'')+(r.scopes?.length?'<details open><summary>未完成原因（'+r.scopes.length+'）</summary><ul>'+r.scopes.map(s=>'<li>'+esc([({yungching:'永慶',sinyi:'信義','591':'591'})[s.source]||s.source,s.district,s.keyword,s.reason||(s.status==='unknown'?'完成狀態尚未核實':'尚未完成')].filter(Boolean).join(' · '))+'</li>').join('')+'</ul></details>':'')+(r.error?'<p>'+esc(r.error)+'</p>':'')+(window.DailySearchReport?.detailIssuesMarkup(r)||'')+(r.dailyPolicy?'<p class="ds-note">'+esc(r.dailyPolicy)+'</p>':'')+(Object.keys(r.sourceDelivery||{}).length?'<p class="ds-note">'+Object.entries(r.sourceDelivery).map(([id,v])=>esc(({yungching:'永慶',sinyi:'信義','591':'591'})[id]||id)+'：'+(v.status==='ok'?'可查看':'已有結果，部分待確認')).join('；')+'</p>':'')+changes(data.day,selectedTab===undefined?undefined:Number(selectedTab))+(window.DailySearchReport?.performanceMarkup?.(r.performance)||'')+(r.detailRetryFinishedAt?'<p class="ds-note">已於 '+esc(new Date(r.detailRetryFinishedAt).toLocaleString('zh-TW'))+' 重試 '+r.detailRetryTotal+' 筆失敗物件；原搜尋時間保留。</p>':'')+'<p data-message role="status"></p></div><p data-scan-error role="alert" style="margin:0 16px;overflow-wrap:anywhere"></p><footer><button data-stop-live '+(!running?'hidden':'')+'>停止搜尋</button><button data-update-live '+(!running?'hidden':'')+'>更新結果</button>'+fullScanButton(data.busy||data.queued||r.status==='paused',running)+'<button data-retry-details '+(!r.canRetryDetails?'hidden':'')+' '+(data.busy?'disabled':'')+'>重試失敗物件（'+(r.detailIssues?.length||0)+'）</button><button data-retry '+(!r.canRetry||data.settingsChanged?'hidden':'')+' '+(data.busy?'disabled':'')+'>重試未完成</button><button data-close>關閉</button></footer>';
+dialog.innerHTML='<header><h2 id="dailyNoticeTitle">早上自動搜尋結果</h2><button data-close aria-label="關閉">×</button></header><div class="daily-notice-body"><strong class="daily-notice-status">'+(running?(r.scanMode==='incremental'?'日常更新中，可先查看結果':'完整核對中，可先查看結果'):r.status==='completed'?(r.scanMode==='incremental'?'日常更新完成（非完整核對）':'全部完成'):'部分未完成')+'</strong><p>'+esc(running?'開始 '+new Date(r.startedAt).toLocaleString('zh-TW')+'；尚未結束。':timing(r))+'</p><div class="daily-notice-groups">'+groups.map(([name,g,unit])=>'<div><b>'+name+'</b><span>'+(g?.total?g.completed+' / '+g.total+' '+unit+(r.scanMode==='incremental'?'已更新':'完成'):'本次無執行對象')+'</span></div>').join('')+'</div>'+(members.length?'<h3>需查看的對象</h3><ul>'+members.map(m=>'<li><button type="button" class="daily-member-link" data-open-member="'+esc(m.id)+'"><span>'+esc(memberName(m))+'</span><span class="daily-member-action">查看進度 ›</span></button></li>').join('')+'</ul>':'')+groupedScopeIssues(r.scopes)+(r.error?'<p>'+esc(r.error)+'</p>':'')+(window.DailySearchReport?.detailIssuesMarkup(r)||'')+(r.dailyPolicy?'<p class="ds-note">'+esc(r.dailyPolicy)+'</p>':'')+(!r.sources?.some(s=>s.total)&&Object.keys(r.sourceDelivery||{}).length?'<p class="ds-note">'+Object.entries(r.sourceDelivery).map(([id,v])=>esc(({yungching:'永慶',sinyi:'信義','591':'591'})[id]||id)+'：'+(v.status==='ok'?'可查看':'已有結果，部分待確認')).join('；')+'</p>':'')+changes(data.day,selectedTab===undefined?undefined:Number(selectedTab))+(window.DailySearchReport?.performanceMarkup?.(r.performance)||'')+(r.detailRetryFinishedAt?'<p class="ds-note">已於 '+esc(new Date(r.detailRetryFinishedAt).toLocaleString('zh-TW'))+' 重試 '+r.detailRetryTotal+' 筆失敗物件；原搜尋時間保留。</p>':'')+'<p data-message role="status"></p></div><p data-scan-error role="alert" style="margin:0 16px;overflow-wrap:anywhere"></p><footer><button data-stop-live '+(!running?'hidden':'')+'>停止搜尋</button><button data-update-live '+(!running?'hidden':'')+'>更新結果</button>'+fullScanButton(data.busy||data.queued||r.status==='paused',running)+'<button data-retry-details '+(!r.canRetryDetails?'hidden':'')+' '+(data.busy?'disabled':'')+'>重試失敗物件（'+(r.detailIssues?.length||0)+'）</button><button data-retry '+(!r.canRetry||data.settingsChanged?'hidden':'')+' '+(data.busy?'disabled':'')+'>重試未完成</button><button data-close>關閉</button></footer>';
 
-compactReport(view);
+compactReport(view,r);
 dialog.querySelector('[data-retry-details]').onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{await request('dailyDetailsRetry',{jobId:r.jobId});view.close();view.remove();if(dialog===view)dialog=null;await open();}catch(error){view.querySelector('[data-message]').textContent=/不支援/.test(error.message)?'請先執行助手更新工具，更新至 v1.2.60 後重新整理。':error.message;b.disabled=false;}};
 dialog.querySelector('[data-retry]').onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{await request('dailyRetry');dialog.querySelector('[data-message]').textContent='已開始重試，點上方「需查看的對象」即可開啟個人視窗查看進度。';b.hidden=true;}catch(error){dialog.querySelector('[data-message]').textContent=error.message;b.disabled=false;}};
 view.querySelector('[data-stop-live]').onclick=async e=>{e.currentTarget.disabled=true;try{await request('cancel',{jobId:r.jobId});const next=await request('dailyStatus');show(next,id,true,view);}catch(error){view.querySelector('[data-message]').textContent=error.message;e.currentTarget.disabled=false;}};view.querySelector('[data-update-live]').onclick=async e=>{e.currentTarget.disabled=true;try{const next=await request('dailyStatus');show(next,id,true,view);}catch(error){view.querySelector('[data-message]').textContent=error.message;e.currentTarget.disabled=false;}};bindFullScan(view);if(!view.open)view.showModal();if(!running)remember(id);
-const localMessage=view.querySelector('[data-message]');localMessage.textContent='搜尋已完成，正在整理本機結果…';
+const localMessage=view.querySelector('[data-message]');localMessage.textContent='正在整理本機結果…';
 let finished=0,failed=0,closed=false;const started=Date.now();
-const paint=()=>{if(closed||dialog!==view||!view.open)return;view.dataset.localPending=String(finished<2);refreshChanges(view);if(finished===2)localMessage.textContent=failed?'部分本機結果尚未整理完成，已顯示目前保存的紀錄。':'本機紀錄比對完成';else if(Date.now()-started>=10000)localMessage.textContent='搜尋已完成；本機結果仍在背景整理，目前顯示已保存的紀錄。';};
+const paint=()=>{if(closed||dialog!==view||!view.open)return;view.dataset.localPending=String(finished<2);refreshChanges(view);if(finished===2)localMessage.textContent=failed?'部分本機結果尚未整理完成，已顯示目前保存的紀錄。':'本機紀錄比對完成';else if(Date.now()-started>=10000)localMessage.textContent='本機仍在整理，目前顯示已保存的紀錄。';};
 const pulse=setInterval(paint,2000);const cleanup=()=>{closed=true;clearInterval(pulse);view.removeEventListener('close',cleanup);};view._stopReconcile=cleanup;view.addEventListener('close',cleanup,{once:true});paint();
 refreshResults(ok=>{finished++;if(!ok)failed++;paint();}).finally(()=>clearInterval(pulse));
 }
@@ -140,10 +218,10 @@ setTimeout(check,3000);setInterval(check,15000);document.addEventListener('visib
  start.hidden=true;progress=data.progress;
  if(!progress||progress.status!=='running'){const full=await request('dailyStatus');if(!view.open||dialog!==view)return;if(full.report&&full.report.status!=='running'){ended=true;show(full,full.day+'|'+full.report.startedAt,true,view);return;}if(!full.report){start.hidden=false;start.disabled=!!(full.busy||full.queued||launchingFullScan);view.querySelector('[data-loading]').textContent='尚無早上自動搜尋報告。';return;}progress={...full.report};}
  const last=Date.parse(progress.lastProgressAt||progress.startedAt),stalled=Number.isFinite(last)&&Date.now()-last>=300000;
- view.querySelector('[data-loading]').textContent=progress.detailRetry?'正在重試失敗物件，每 10 秒更新；已完成範圍保留。':stalled?'可能停滯：已超過 5 分鐘沒有新進度。':'早上自動搜尋執行中，每 10 秒更新狀態。';
+ view.querySelector('[data-loading]').textContent=progress.offlineSince?'網路中斷，已保留進度，連線後會自動接續。':progress.detailRetry?'正在重試失敗物件，每 10 秒更新；已完成範圍保留。':stalled?'可能停滯：已超過 5 分鐘沒有新進度。':'早上自動搜尋執行中，每 10 秒更新狀態。';
  const names={yungching:'永慶',sinyi:'信義','591':'591'},active=(progress.active||[]).map(x=>(names[x.source]||x.source)+(x.district?'・'+x.district:''));
  view.querySelector('[data-progress]').textContent=progress.detailRetry?'補讀重試已處理 '+progress.detailRetry.done+' / '+progress.detailRetry.total+' 筆，不重新抓取搜尋頁。':'已讀 '+(progress.pages??'—')+' 頁｜目前來源：'+(active.join('、')||'等待下一步')+'｜最後進度：'+(Number.isFinite(last)?new Date(last).toLocaleString('zh-TW'):'尚無紀錄');
- view.querySelector('[data-policy]').textContent=progress.dailyPolicy||'';view.querySelector('[data-delivery]').textContent=Object.entries(progress.sourceDelivery||{}).map(([id,v])=>(names[id]||id)+'：'+(v.status==='ok'?'可查看':'已有結果，部分待確認')).join('；');view.querySelector('[data-view-current]').hidden=!(progress.pages>0||Object.keys(progress.sourceDelivery||{}).length);view.querySelector('[data-error]').textContent='';view.querySelector('[data-stop]').hidden=!progress.id;view.querySelector('[data-stop]').textContent=progress.detailRetry?'停止補讀':'停止搜尋';view.querySelector('[data-retry-running]').hidden=!stalled||!progress.id;
+ view.querySelector('[data-policy]').textContent=progress.dailyPolicy||'';view.querySelector('[data-delivery]').textContent=Object.entries(progress.sourceDelivery||{}).map(([id,v])=>(names[id]||id)+'：'+(v.status==='ok'?'可查看':'已有結果，部分待確認')).join('；');view.querySelector('[data-view-current]').hidden=!(progress.pages>0||Object.keys(progress.sourceDelivery||{}).length);view.querySelector('[data-error]').textContent='';view.querySelector('[data-stop]').hidden=!progress.id;view.querySelector('[data-stop]').textContent=progress.detailRetry?'停止補讀':'停止搜尋';view.querySelector('[data-retry-running]').hidden=!!progress.offlineSince||!stalled||!progress.id;
  }catch(e){if(view.open&&dialog===view)view.querySelector('[data-error]').textContent='暫時無法更新：'+e.message+'；10 秒後重試。';}finally{flight=false;schedule();}}
  async function act(retry){if(flight||!progress?.id)return;flight=true;clearTimeout(timer);const buttons=[...view.querySelectorAll('[data-stop],[data-retry-running]')];buttons.forEach(b=>b.disabled=true);try{await request('cancel',{jobId:progress.id});if(retry)await request(progress.detailRetry?'dailyDetailsRetry':'dailyRetry',progress.detailRetry?{jobId:progress.id}:{});}catch(e){if(view.open)view.querySelector('[data-error]').textContent=e.message;}finally{flight=false;buttons.forEach(b=>b.disabled=false);schedule();}if(view.open)await update();}
  view.querySelector('[data-view-current]').onclick=async e=>{e.currentTarget.disabled=true;try{const full=await request('dailyStatus');ended=true;clearTimeout(timer);show(full,full.day+'|'+full.report.startedAt,true,view);}catch(error){e.currentTarget.disabled=false;view.querySelector('[data-error]').textContent=error.message;}};view.querySelector('[data-stop]').onclick=()=>act(false);view.querySelector('[data-retry-running]').onclick=()=>act(true);await update();

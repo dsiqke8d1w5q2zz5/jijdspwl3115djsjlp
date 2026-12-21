@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),G=require('../buyer-grouping.js');
+const a={id:'591:1',source:'591',url:'https://sale.591.com.tw/home/house/detail/2/1.html',availability:'available',price:1800,address:'新北市板橋區文化路一段128號8樓之2',floorText:'8樓',area:32,rooms:3,priceEvents:[{at:'2026-10-01',from:2100,to:2000},{at:'2026-10-03',from:2000,to:1800}]};
+const b={...a,id:'sinyi:2',source:'sinyi',url:'https://www.sinyi.com.tw/buy/house/2',price:2000,priceEvents:[]};
+const h=G.comparisonHtml(G.comparisonIndex([a,b]).get(a.id));
+for(const s of ['最低 1,800','價差 200','上次 2,000','首次記錄 2,100','累計降300','2026/10/3',a.url,b.url])assert.ok(h.includes(s),s);
+for(const patch of [{availability:'off'},{address:a.address+'1'},{url:'javascript:1'},{area:31},{missingScans:1},{source:'591',url:a.url}])assert.equal(G.comparisonIndex([a,{...b,...patch}]).size,0);
+assert.equal(G.comparisonIndex([a,b],[a.id]).size,0);
+assert.equal(G.group([{p:a},{p:b}]).length,2);
+global.BuyerMatchEngine={evaluate:()=>({status:'matched'})};
+require('../buyer-schedule.js');
+const c={id:'buyer',buyerMatching:{auto:true}},now=new Date(),stamp=now.toISOString(),p={...a,firstMatchedAt:stamp,priceDroppedAt:stamp,priceBeforeDrop:2000};
+BuyerSchedule.sync(c,[p],()=>true,now);
+assert.deepEqual(Object.values(c.searchReportEvents[0].matchPriority),[1,2]);
+assert.equal(BuyerSchedule.sync(c,[{...p,title:'不同廣告標題'}],()=>true,now),false);
+console.log('PASS price comparison, exclusions, history, priority and duplicate title');

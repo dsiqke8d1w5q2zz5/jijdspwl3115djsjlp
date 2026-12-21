@@ -14,7 +14,11 @@ globalThis.crmReadPage=function(source,city){
    const size=Number(state.houseSubmitData?.pageCnt),count=Number(state.totalCnt);
    const list=state.list;
    const valid=!state.buyError&&Number(state.page)===page&&Number(state.houseSubmitData?.page)===page&&Array.isArray(list);
-   const zero=page===1&&valid&&state.totalCnt!=null&&String(state.totalCnt)==='0'&&!list.length&&!rows.length&&/共有\s*0\s*筆/.test(document.body.innerText);
+   // Sinyi replaces the desktop count with a narrow-layout "全部 (0)" tab.
+   const body=document.body.innerText;
+   const countsShown=Array.from(body.matchAll(/(?:^|\n)[ \t]*(?:共有\s*([\d,]+)\s*筆(?:物件)?|全部\s*[(（]\s*([\d,]+)\s*[)）])[ \t]*(?=\r?$)/gm),m=>m[1]??m[2]);
+   const zero=page===1&&valid&&String(state.totalCnt)==='0'&&!list.length&&!rows.length&&
+      countsShown.length>0&&countsShown.every(v=>v==='0')&&!links.length;
    if(zero)return {rows:[],page:0,total:0,resultCount:0,next:null,complete:true,blocked:false};
    if(!valid||!rows.length||list.filter(o=>!o.isOff).length!==rows.length||count<=0||!Number.isSafeInteger(count))return {rows:[],page:0,total:0,next:null,complete:false,unconfirmed:true};
 
