@@ -157,6 +157,11 @@
         };
         function render(result) {
             const rows=result.rows.map(r=>({...r,selected:!r.blocked&&r.errors.length===0,verified:false}));
+            // Keep original record and source order when applying the form.
+            const parcels=rows.filter(r=>r.category==='land');
+            const displayRows=parcels.length>1?[...parcels,...rows.filter(r=>r.category!=='land')]:rows;
+            if(parcels.length>1)for(const parcel of parcels)parcel.expanded=true;
+
             let group=result.buildings[0]?.id||'';
             const groupSelect=node('select');groupSelect.setAttribute('aria-label','單一欄位資料來源建號');
             for(const building of result.buildings){const opt=node('option',building.address+'（'+building.id+'）');opt.value=building.id;groupSelect.append(opt);}
@@ -230,7 +235,7 @@
             }
             function draw(){
                 list.replaceChildren();
-                for(const row of rows.filter(visible)) {
+                for(const row of displayRows.filter(visible)) {
                     const card=node('details','','transcript-card'),heading=node('summary','','transcript-row-head');card.open=!!row.expanded||row.blocked||row.errors.length>0;card.ontoggle=()=>{row.expanded=card.open;};
                     const check=node('input');check.type='checkbox';check.checked=row.selected;check.disabled=row.blocked;check.setAttribute('aria-label','匯入'+names[row.category]+' '+row.id);
                     check.onclick=e=>e.stopPropagation();check.onchange=()=>{row.selected=check.checked;confirmed.checked=false;update();};
