@@ -357,9 +357,13 @@ function compactResultCards(rows=BuyerResults.rows(current()),target=$('bmResult
 function sourceLink(p,suffix=''){const url=verifiedLink(p)?safeURL(p.url):'',a=document.createElement(url?'a':'span');a.className='source-chip source-'+p.source;a.textContent=(names[p.source]||p.source)+suffix+(url?'':'');if(url){a.href=url;a.target='_blank';a.rel='noopener';a.title=p.title||'開啟原物件';}return a;}
 function editAndReturn(){
  const saved={id:customerId,index:demandIndex,key:demands(current())[demandIndex]?.propertyKey,view:$('bmView').value,source:$('bmSource').value,sort:$('bmSort').value};
- dialog.close();openEdit(saved.id);requestAnimationFrame(()=>{const row=document.querySelectorAll("#bDemandList .person-block")[saved.index];if(row)document.querySelector('#fModal [role="tab"][aria-controls="'+row.id+'"]')?.click();});
+ // The regular customer form is inert while the native report dialog is modal.
+ const report=document.querySelector('dialog.daily-notice[open]');
+ dialog.close();
+ report?.close();
+ openEdit(saved.id);requestAnimationFrame(()=>{const row=document.querySelectorAll("#bDemandList .person-block")[saved.index];if(row)document.querySelector('#fModal [role="tab"][aria-controls="'+row.id+'"]')?.click();});
  const back=document.createElement('button');back.id='bmReturnFromEdit';back.type='button';back.className='btn btn-cancel';back.textContent='返回買方配對';back.style.marginRight='auto';back.onclick=()=>closeForm();document.querySelector('#fModal .modal-foot').prepend(back);
- window.addEventListener('crm:formclosed',()=>{back.remove();if(!buyers().some(c=>c.id===saved.id))return;open(saved.id);const ds=demands(current()),found=saved.key?ds.findIndex(d=>d.propertyKey===saved.key):-1;demandIndex=found>=0?found:Math.min(saved.index,Math.max(0,ds.length-1));$('bmDemand').value=String(demandIndex);$('bmView').value=saved.view;$('bmSource').value=saved.source;$('bmSort').value=saved.sort;render();},{once:true});
+ window.addEventListener('crm:formclosed',()=>{back.remove();if(report)window.DailySearchNotice?.open();if(!buyers().some(c=>c.id===saved.id))return;open(saved.id);if(report)dialog._fromDailyReport=true;const ds=demands(current()),found=saved.key?ds.findIndex(d=>d.propertyKey===saved.key):-1;demandIndex=found>=0?found:Math.min(saved.index,Math.max(0,ds.length-1));$('bmDemand').value=String(demandIndex);$('bmView').value=saved.view;$('bmSource').value=saved.source;$('bmSort').value=saved.sort;render();},{once:true});
 }
 function arrangeBuyerHeader(){
  const info=dialog.querySelector('.bm-info-tools'),box=dialog.querySelector('.daily-search-report');
