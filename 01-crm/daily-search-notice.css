@@ -44,3 +44,6 @@
 .daily-audit p{margin:5px 0;font-size:13px}
 @media(max-width:1050px){.daily-audit>div{grid-template-columns:4em 1fr 1fr}.daily-audit>div>span:nth-child(4){grid-column:2}}
 @media(max-width:680px){.daily-audit>div{grid-template-columns:3em minmax(0,1fr)}.daily-audit>div>span:not(:first-child){grid-column:2}}
+
+.im-competition:not([hidden]){padding:6px 14px;color:#154d64;background:#edf6f8;font:600 14px/1.6 system-ui;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.bm-card .bm-row-sub .bm-budget-entry{color:#085d40;background:#def5e9;padding:2px 6px;border-radius:5px;white-space:normal;overflow-wrap:anywhere}

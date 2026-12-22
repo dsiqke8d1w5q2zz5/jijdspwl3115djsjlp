@@ -33,10 +33,10 @@ function changes(day,selected,pending=false){
  for(const row of [...(c.schedules||[]).filter(x=>typeof isAutomaticSearchReminder==='function'&&isAutomaticSearchReminder(x)),...(c.searchReportEvents||[])]){if(row.date!==day||row._deleted)continue;const old=items.get(row.id);items.set(row.id,{...old,...row,marketEvents:{...old?.marketEvents,...row.marketEvents},matchEvents:{...old?.matchEvents,...row.matchEvents}});}
  for(const row of items.values()){const inventory=String(row.id).startsWith('inventory-watch:');
  if(!inventory&&(c.buyerMatching?.auto!==true||!hasType(c,'經營買方')))continue;
- const allEvents=Object.fromEntries(Object.entries((inventory?row.marketEvents:row.matchEvents)||{}).filter(([id])=>{
+ const decisionState=inventory?null:globalThis.BuyerGrouping?.reviewState?.(c)||c.buyerMatching;const allEvents=Object.fromEntries(Object.entries((inventory?row.marketEvents:row.matchEvents)||{}).filter(([id])=>{
   if(c.searchReportSuppressions?.[id])return false;
   if(inventory)return true;
-  const listing=id.split('|')[0],state=c.buyerMatching;
+  const listing=id.split('|')[0],state=decisionState;
   return !state?.hidden?.includes(listing)&&state?.tracking?.[listing]?.status!=='rejected';
  }));
  const reviewId=JSON.stringify([String(c.id),row.id]),signature=JSON.stringify(Object.entries(allEvents).sort(([a],[b])=>a.localeCompare(b))),isReviewed=reviewCovers(savedReviews[reviewId],allEvents);

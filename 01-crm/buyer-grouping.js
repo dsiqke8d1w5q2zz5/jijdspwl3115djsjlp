@@ -155,5 +155,57 @@ function comparisonHtml(group){
  return '<details class="crm-compare"><summary>跨站最低 '+money(low)+' 萬 · 價差 '+money(group.at(-1).p.price-low)+' 萬</summary>'+
  group.map(({p,url})=>'<div><a target="_blank" rel="noopener noreferrer" href="'+url.replaceAll('&','&amp;').replaceAll('"','&quot;')+'">'+({'591':'591',sinyi:'信義',yungching:'永慶'})[p.source]+' '+money(p.price)+' 萬 ↗</a>'+priceDetails(p)+'</div>').join('')+'</details>';
 }
-const api={comparisonIndex,comparisonHtml,lineage,priceSummary,priceDetails,same,group,warnings,sortValue,sortGroups};if(typeof module!=='undefined')module.exports=api;root.BuyerGrouping=api;
+
+function demandScope(c){
+ const ds=c.bDemands?.length?c.bDemands:[c];
+ return JSON.stringify(ds.map(d=>[floorEngine.searchScope([d]),d.areaOther||'']).sort());
+}
+function reviewState(c){
+ const state=c?.buyerMatching||{},tracking=state.tracking||{};
+ let scope,copy;
+ for(const [id,t] of Object.entries(tracking)){
+  if(t?.status!=='rejected'||!t.rejectedFor||t.rejectedFor===(scope??=demandScope(c)))continue;
+  copy??={...tracking};
+  copy[id]={...t,status:'unread'};
+ }
+ return copy?{...state,tracking:copy,hidden:(state.hidden||[]).filter(id=>copy[id]===tracking[id])}:state;
+}
+function dropLabel(d,p){
+ const money=n=>n.toLocaleString('zh-TW',{maximumFractionDigits:2});
+ const prev=+p.priceBeforeDrop,now=+p.price;
+ if(!(prev>now&&now>0))return '';
+ const number=v=>Number(String(v??'').replace(/[,萬\s]/g,''));
+ const limits=!d.budgetMin&&!d.budgetMax?String(d.budget||'').split(/[-~～]/):[];
+ const min=number(d.budgetMin||limits[0]),max=number(d.budgetMax||limits[1]);
+ const inside=n=>n>0&&n>=min&&n<=max;
+ const history=p.priceEvents||[];
+ const earlier=[p.initialAsk,...history.map(e=>e.from)];
+ const crossed=max>0&&prev>max&&inside(now);
+ const first=crossed&&!p.priorPriceOnly&&!earlier.some(inside)&&history.length<30&&(!p.initialAsk||+p.initialAsk===+(history[0]?.from??prev));
+ return '降價 '+money(prev-now)+' 萬（'+((prev-now)*100/prev).toFixed(1)+'%）'+(crossed?(first?' · 首次記錄降至預算內':' · 降至預算內'):'');
+}
+function competition(groups,e,events,engine,now=Date.now()){
+ const names=engine.aliases(e.config);
+ if(!names.length)return '';
+ const prices=[],units=[],recent=new Set(events.filter(x=>['New','部分新上市'].includes(x.kind)&&Date.parse(x.at)>now-86400000&&Date.parse(x.at)<=now).map(x=>x.listingId));
+ let fresh=0;
+ const candidates=groups.flatMap(g=>g.map(r=>r.p)).filter(p=>p.availability==='active'&&!p.missingScans&&p.kind!=='transaction'&&p.price>0&&Number.isFinite(+p.price)&&p.community&&names.includes(engine.communityName(p.community))&&!engine.excluded(e.config,p)&&engine.assess(e.config,p).match&&!engine.assess(e.config,p).missing.length);
+ const comparisons=comparisonIndex(candidates),seen=new Set();
+ for(const g of group(candidates.map(p=>({p})))){
+  const rows=g.flatMap(({p})=>comparisons.get(p.id)?.map(x=>x.p)||[p]);
+  if(rows.some(p=>seen.has(p.id)))continue;
+  rows.forEach(p=>seen.add(p.id));
+  const p=rows.reduce((a,b)=>+a.price<=+b.price?a:b);
+  prices.push(+p.price);
+  if(p.area>0)units.push(p.price/p.area);
+  if(rows.some(x=>recent.has(x.id)))fresh++;
+ }
+ if(!prices.length)return '同社區暫無可比較的在售物件';
+ const own=Number(String(e.p?.price??'').replace(/[,，\s]/g,'').replace(/萬(?:元)?$/,''));
+ const money=n=>n.toLocaleString('zh-TW',{maximumFractionDigits:2});
+ return ['同社區 '+prices.length+' 組','近 24 小時新增刊登 '+fresh+' 組','最低 '+money(Math.min(...prices))+' 萬',
+ units.length?'平均 '+money(units.reduce((a,b)=>a+b,0)/units.length)+' 萬／坪（'+units.length+' 組）':'單價資料不足',
+ own>0?'本案 '+money(own)+' 萬 · 低至高第 '+(1+prices.filter(n=>n<own).length)+'／'+(prices.length+1):'本案開價待填'].join('　');
+}
+const api={demandScope,reviewState,dropLabel,competition,comparisonIndex,comparisonHtml,lineage,priceSummary,priceDetails,same,group,warnings,sortValue,sortGroups};if(typeof module!=='undefined')module.exports=api;root.BuyerGrouping=api;
 })(typeof window==='undefined'?globalThis:window);
