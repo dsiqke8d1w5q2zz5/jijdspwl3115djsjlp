@@ -1,0 +1,24 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const path='01-crm/tools/buyer-browser/',src=fs.readFileSync(path+'background.js','utf8');
+const requests=[],c=vm.createContext({Date,URL,buyerVerify:async({rows})=>{requests.push(...rows.map(r=>r.id));return {checks:rows}}});
+vm.runInContext(fs.readFileSync(path+'match-engine.js','utf8'),c);
+vm.runInContext(src.slice(src.indexOf('function detailInputKey'),src.indexOf('function deferredDetail')),c);
+vm.runInContext(src.slice(src.indexOf('const live591Checks'),src.indexOf('async function buyerVerify(')),c);
+const p={id:'591:123',source:'591',sourceIdentityEvidence:'591原站清單category1 houseid',url:'https://sale.591.com.tw/home/house/detail/2/123.html',floor:3,rooms:2,area:20,address:'新北市板橋區文化路一段',price:2000};
+const v={detailInputKey:c.detailInputKey(p),detailCachedAt:Date.now()-48*3600000,detailVersion:2,availabilityUntil:Date.now()+50000,availability:'available',detailStatus:'ok',usage:'住宅',buildingType:'公寓'},t={scheduled:true,roundId:'today'};
+assert(c.reusableDetail(v,p,t,false));
+assert(!c.reusableDetail({...v,detailCachedAt:Date.now()-72*3600000},p,t,false));
+assert(!c.reusableDetail({...v,availabilityUntil:Date.now()-1000},p,t,false));
+assert(!c.reusableDetail(v,{...p,floor:2},t,false));
+assert.equal(c.mergeDetail({...p,price:1800},v,t).price,1800);
+assert(!c.eligible591(p,[{budgetMax:1500},{matchCriteria:{areaMin:25}}]));
+assert(c.eligible591(p,[{budgetMax:1500},{budgetMax:2200}]));
+assert(c.eligible591(p,[{budgetMax:1500,matchCriteria:{optional:['總價']}}]));
+assert(c.eligible591({...p,area:null},[{matchCriteria:{areaMin:25}}]));
+(async()=>{
+const q={...p,id:'591:124',url:p.url.replace('123','124')};
+const [a,b]=await Promise.all([c.sharedBuyerVerify({rows:[p]}),c.sharedBuyerVerify({rows:[q,p]})]);
+assert.equal(a.checks.length,1);assert.equal(b.checks.length,2);assert.deepEqual(requests,[p.id,q.id]);
+await c.sharedBuyerVerify({rows:[p]});assert.equal(requests.length,3);
+console.log('PASS 591 reuse, expiry, optional criteria, shared checks');
+})().catch(e=>{console.error(e);process.exitCode=1});
