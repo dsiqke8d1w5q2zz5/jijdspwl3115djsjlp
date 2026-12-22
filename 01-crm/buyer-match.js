@@ -11,7 +11,26 @@ function safeURL(s,image=false){try{const u=new URL(s);if(u.protocol!=='https:')
 function buyers(){return DB.filter(c=>!c._deleted&&!c.archived&&!c._system&&hasType(c,'經營買方'));}function selectableBuyers(){return buyers().filter(c=>c.buyerMatching?.auto===true);}function current(){return DB.find(c=>c.id===customerId);}function demands(c){return (c?.bDemands?.length?c.bDemands:[c||{}]).map(BuyerMatchEngine.normalizeDemand);}const $=id=>dialog.querySelector('#'+id);
 let helper=false,helperVersion='',searchBusy=false,resultLimit=40,syncedAt='',helperJob=null,watchTimer,searchEpoch=0,launchBusy=false;
 let noteResizeObservers=[];
-function clearNoteObservers(){for(const observer of noteResizeObservers)observer.disconnect();noteResizeObservers=[];}
+let paintEpoch=0;
+function paintPending(output,limit,build,observe,finish){
+ const token=++paintEpoch;
+ let start=0;
+ function batch(){
+  if(token!==paintEpoch||!output.isConnected||!dialog?.open)return;
+  const end=Math.min(limit,start+10),part=build(start,end);
+  if(!start){output.replaceChildren();output.scrollTop=0;}
+  observe(part);
+  output.append(...part.childNodes);
+  start=end;
+  if(start<limit){
+   if(start===10)requestAnimationFrame(()=>{if(token===paintEpoch)requestAnimationFrame(batch);});
+   else requestAnimationFrame(batch);
+  }
+  else finish();
+ }
+ batch();
+}
+function clearNoteObservers(){paintEpoch++;for(const observer of noteResizeObservers)observer.disconnect();noteResizeObservers=[];}
 const fmt=t=>t?new Date(t).toLocaleString('zh-TW'):'尚無紀錄';
 window.addEventListener('crm:buyer-storage-error',e=>showToast(e.detail,'error'));
 function showHelperVersion(hello){helperVersion=hello?.extensionVersion||'';const el=dialog?.querySelector('#bmVersion');if(!el)return;el.textContent=!hello?'助手未連接':hello.extensionVersion?'助手 v'+hello.extensionVersion:'助手已連接・未提供版本';if(hello&&(hello.version<3||!helperVersion||helperVersion.localeCompare('1.2.57',undefined,{numeric:true})<0))el.textContent+='・建議更新至 1.2.57 改善搜尋效能';}
@@ -167,7 +186,13 @@ function renderResults(c,d,allRows,preload=''){
  for(const [value,label] of [['matched','符合需求'],['pending','待確認']]){const count=cached.tabCounts[value];if(preload)continue;const button=$('bmTabs').querySelector('[data-view='+value+']');const caption=label+'（'+count+' 筆）';if(button.textContent!==caption)button.textContent=caption;button.setAttribute('aria-pressed',String(view===value));}const context=[cached,JSON.stringify([state.saved,state.hidden,state.tracking,state.separateListings,state.acknowledgedAt,state.confirmations,helperJob?.status]),new Date().toDateString()];
  if(!resultViewContext||context.some((v,i)=>v!==resultViewContext[i])){resultViewContext=context;resultViewCache.clear();}
  const viewKey=JSON.stringify([view,source,$('bmSort').value,resultLimit]);
- if(resultViewCache.has(viewKey)){if(preload)return;counter.textContent=resultViewCache.get(viewKey).count;output.replaceChildren(...resultViewCache.get(viewKey).nodes);observeResultCards();return;}
+ if(resultViewCache.has(viewKey)){if(preload)return;counter.textContent=resultViewCache.get(viewKey).count;const nodes=resultViewCache.get(viewKey).nodes;
+ if(view==='pending'&&nodes.length>10&&resultLimit===40){
+  paintPending(output,nodes.length,(start,end)=>{
+   const part=document.createDocumentFragment();part.append(...nodes.slice(start,end));return part;
+  },observeResultCards,()=>{});
+ }else{output.replaceChildren(...nodes);observeResultCards();}
+ return;}
  let rows=cached.rows.filter(({p})=>!source||p.source===source).filter(({p,r})=>{
  if(view==='excluded')return r.status==='excluded';if(view==='saved')return saved.has(p.id);if(view==='hidden')return hidden.has(p.id)||tracking(c,p.id).status==='rejected';
  const track=tracking(c,p.id).status;if(view.startsWith('track:'))return track===view.slice(6);
@@ -180,7 +205,20 @@ function renderResults(c,d,allRows,preload=''){
  const groups=cached.sortedKey===sortedKey?cached.sortedGroups:BuyerGrouping.sortGroups(BuyerGrouping.group(rows,state.separateListings||[]),$('bmSort').value);
  cached.sortedKey=sortedKey;cached.sortedGroups=groups;
  if($('bmSort').value==='date:desc'){const at=g=>Math.max(0,...g.map(r=>systemStatus(r.p).at)),day=g=>Math.floor((at(g)+8*60*60*1000)/(24*60*60*1000)),price=g=>BuyerGrouping.sortValue(g[0].p,'price')??Infinity;groups.sort((a,b)=>day(b)-day(a)||price(a)-price(b)||at(b)-at(a));}
- counter.textContent=(individualJob()&&helperJob.status==='running'?'搜尋進行中 · ':'配對時間 '+fmt(cached.at)+' · ')+groups.length+' 組'+(view==='matched'?'符合需求':view==='pending'?'待確認':'候選')+'／'+rows.length+' 筆刊登（顯示 '+Math.min(groups.length,resultLimit)+' 組）'+(individualJob()&&helperJob.status==='running'?'；結果會陸續加入。':'');if(view==='excluded')counter.textContent=rows.length+' 筆已取得但被排除；僅涵蓋已讀取資料，不含原站未傳回的物件。';const listingCard=({p,r})=>{const url=verifiedLink(p)?safeURL(p.url):'',img=safeURL(p.image,true),change=p.price>0&&p.priceBeforeDrop&&p.price<p.priceBeforeDrop?' · 降價 '+(p.priceBeforeDrop-p.price).toLocaleString()+'萬':'';const good=[...r.yes,...(r.preferred||[]).map(t=>'偏好符合：'+t)],attention=[...(p.detailStatus==='failed'?['詳細欄位補讀失敗：'+(p.detailError||'未取得資料')]:[]),...(p.notInLatest?['本次未搜尋到（不代表下架）']:[]),...r.no.map(t=>'不符合：'+t),...(r.preferenceMiss||[]).map(t=>'偏好未符：'+t),...(r.preferenceUnknown||[]).map(t=>'偏好待確認：'+t),...r.pending.map(t=>'待確認：'+t)];return '<article class="bm-card" data-id="'+esc(p.id)+'"><div class="bm-card-top"><div class="bm-card-info"><h3>'+esc(p.title)+'</h3><p class="bm-address">'+esc(p.address)+'</p><div class="bm-price">'+esc(p.price>0?p.price.toLocaleString()+' 萬':'待確認')+'</div><p>'+esc([p.rooms!=null?p.rooms+'房':'房數待確認',p.area!=null?'建坪 '+p.area+'坪':'坪數待確認',p.age!=null?Number(p.age.toFixed(2))+'年':'屋齡待確認'].join(' · '))+'</p></div>'+(img?'<img src="'+esc(img)+'" alt="'+esc(p.title)+'" loading="lazy" referrerpolicy="no-referrer">':'')+'</div><div class="bm-card-meta"><span>'+esc(names[p.source])+(Date.parse(p.firstMatchedAt)>(Date.parse(state.acknowledgedAt)||0)?' · 新增配對':'')+esc(change)+'</span><details class="bm-history"><summary>收錄時間</summary><div>本買方首次配對 '+esc(fmt(p.firstMatchedAt))+'<br>最後收錄 '+esc(fmt(p.seenAt))+'</div></details></div><div class="bm-conditions">'+attention.map(t=>'<span class="bm-tag pending">'+esc(t)+'</span>').join('')+(good.length?'<details class="bm-matched"><summary>已符合 '+good.length+' 項</summary><div>'+good.map(t=>'<span class="bm-tag">'+esc(t)+'</span>').join('')+'</div></details>':'')+'</div>' +trackCard(p,c)+'<footer>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">查看原物件</a>':'')+'<button data-action="save" aria-pressed="'+saved.has(p.id)+'">'+(saved.has(p.id)?'已收藏':'收藏')+'</button><button data-action="hide">'+(hidden.has(p.id)?'恢復顯示':'略過')+'</button></footer></article>';};output.innerHTML=groups.slice(0,resultLimit).map(group=>group.length===1?listingCard(group[0]):'<section class="bm-property-group"><div class="bm-group-heading"><strong>疑似同物件 · '+group.length+' 筆刊登</strong><span>'+Object.entries(group.reduce((counts,{p})=>{counts[p.source]=(counts[p.source]||0)+1;return counts;},{})).map(([source,count])=>esc(names[source]||source)+'（'+count+'）').join('・')+'</span><span>同路段／社區、總價相同且樓層無衝突；坪數差 ≤ 0.3 坪、屋齡差 ≤ 1 年</span></div>'+listingCard(group[0])+'<details class="bm-variants"><summary>查看其他 '+(group.length-1)+' 筆刊登（各自保留追蹤與收藏）</summary>'+group.slice(1).map(listingCard).join('')+'</details></section>').join('')||'<p class="bm-empty">'+(view==='matched'?'目前沒有已確認符合需求的物件。可切換「待確認」查看資料不足的候選。':view==='pending'?'目前沒有待確認的候選。':'目前篩選沒有物件。')+'不代表市場上沒有物件。</p>';if(groups.length>resultLimit)output.insertAdjacentHTML('beforeend','<button class="bm-more" data-action="more">顯示更多（還有 '+(groups.length-resultLimit)+' 組）</button>');
+ counter.textContent=(individualJob()&&helperJob.status==='running'?'搜尋進行中 · ':'配對時間 '+fmt(cached.at)+' · ')+groups.length+' 組'+(view==='matched'?'符合需求':view==='pending'?'待確認':'候選')+'／'+rows.length+' 筆刊登（顯示 '+Math.min(groups.length,resultLimit)+' 組）'+(individualJob()&&helperJob.status==='running'?'；結果會陸續加入。':'');if(view==='excluded')counter.textContent=rows.length+' 筆已取得但被排除；僅涵蓋已讀取資料，不含原站未傳回的物件。';const listingCard=({p,r})=>{const url=verifiedLink(p)?safeURL(p.url):'',img=safeURL(p.image,true),change=p.price>0&&p.priceBeforeDrop&&p.price<p.priceBeforeDrop?' · 降價 '+(p.priceBeforeDrop-p.price).toLocaleString()+'萬':'';const good=[...r.yes,...(r.preferred||[]).map(t=>'偏好符合：'+t)],attention=[...(p.detailStatus==='failed'?['詳細欄位補讀失敗：'+(p.detailError||'未取得資料')]:[]),...(p.notInLatest?['本次未搜尋到（不代表下架）']:[]),...r.no.map(t=>'不符合：'+t),...(r.preferenceMiss||[]).map(t=>'偏好未符：'+t),...(r.preferenceUnknown||[]).map(t=>'偏好待確認：'+t),...r.pending.map(t=>'待確認：'+t)];return '<article class="bm-card" data-id="'+esc(p.id)+'"><div class="bm-card-top"><div class="bm-card-info"><h3>'+esc(p.title)+'</h3><p class="bm-address">'+esc(p.address)+'</p><div class="bm-price">'+esc(p.price>0?p.price.toLocaleString()+' 萬':'待確認')+'</div><p>'+esc([p.rooms!=null?p.rooms+'房':'房數待確認',p.area!=null?'建坪 '+p.area+'坪':'坪數待確認',p.age!=null?Number(p.age.toFixed(2))+'年':'屋齡待確認'].join(' · '))+'</p></div>'+(img?'<img src="'+esc(img)+'" alt="'+esc(p.title)+'" loading="lazy" referrerpolicy="no-referrer">':'')+'</div><div class="bm-card-meta"><span>'+esc(names[p.source])+(Date.parse(p.firstMatchedAt)>(Date.parse(state.acknowledgedAt)||0)?' · 新增配對':'')+esc(change)+'</span><details class="bm-history"><summary>收錄時間</summary><div>本買方首次配對 '+esc(fmt(p.firstMatchedAt))+'<br>最後收錄 '+esc(fmt(p.seenAt))+'</div></details></div><div class="bm-conditions">'+attention.map(t=>'<span class="bm-tag pending">'+esc(t)+'</span>').join('')+(good.length?'<details class="bm-matched"><summary>已符合 '+good.length+' 項</summary><div>'+good.map(t=>'<span class="bm-tag">'+esc(t)+'</span>').join('')+'</div></details>':'')+'</div>' +trackCard(p,c)+'<footer>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">查看原物件</a>':'')+'<button data-action="save" aria-pressed="'+saved.has(p.id)+'">'+(saved.has(p.id)?'已收藏':'收藏')+'</button><button data-action="hide">'+(hidden.has(p.id)?'恢復顯示':'略過')+'</button></footer></article>';};const renderGroup=group=>group.length===1?listingCard(group[0]):'<section class="bm-property-group"><div class="bm-group-heading"><strong>疑似同物件 · '+group.length+' 筆刊登</strong><span>'+Object.entries(group.reduce((counts,{p})=>{counts[p.source]=(counts[p.source]||0)+1;return counts;},{})).map(([source,count])=>esc(names[source]||source)+'（'+count+'）').join('・')+'</span><span>同路段／社區、總價相同且樓層無衝突；坪數差 ≤ 0.3 坪、屋齡差 ≤ 1 年</span></div>'+listingCard(group[0])+'<details class="bm-variants"><summary>查看其他 '+(group.length-1)+' 筆刊登（各自保留追蹤與收藏）</summary>'+group.slice(1).map(listingCard).join('')+'</details></section>';
+ if(!preload&&view==='pending'&&groups.length>10&&resultLimit===40){
+  const limit=Math.min(groups.length,resultLimit);
+  paintPending(output,limit,(start,end)=>{
+   const part=document.createElement('div');
+   part.innerHTML=groups.slice(start,end).map(renderGroup).join('');
+   compactResultCards(allRows,part,true);
+   if(end===limit&&groups.length>limit)part.insertAdjacentHTML('beforeend','<button class="bm-more" data-action="more">顯示更多（還有 '+(groups.length-limit)+' 組）</button>');
+   return part;
+  },observeResultCards,()=>{resultViewCache.set(viewKey,{nodes:[...output.childNodes],count:counter.textContent});
+ if(resultViewCache.size>8)resultViewCache.delete(resultViewCache.keys().next().value);});
+  return;
+ }
+ output.innerHTML=groups.slice(0,resultLimit).map(renderGroup).join('')||'<p class="bm-empty">'+(view==='matched'?'目前沒有已確認符合需求的物件。可切換「待確認」查看資料不足的候選。':view==='pending'?'目前沒有待確認的候選。':'目前篩選沒有物件。')+'不代表市場上沒有物件。</p>';if(groups.length>resultLimit)output.insertAdjacentHTML('beforeend','<button class="bm-more" data-action="more">顯示更多（還有 '+(groups.length-resultLimit)+' 組）</button>');
  compactResultCards(allRows,output,view==='pending');
  if(output.children.length>10)for(const card of Array.from(output.children).slice(8)){
   if(card.matches('.bm-card,.bm-property-group')){card.style.contentVisibility='auto';card.style.containIntrinsicBlockSize='auto 90px';}
@@ -190,14 +228,29 @@ function renderResults(c,d,allRows,preload=''){
  observeResultCards();
  if(!window.requestIdleCallback||resultLimit!==40||!['matched','pending'].includes(view))return;
  const other=view==='matched'?'pending':'matched',owner=dialog,ctx=resultViewContext,sort=$('bmSort').value;
- if(resultViewCache.has(JSON.stringify([other,source,sort,40])))return;
+ if((other==='pending'&&cached.tabCounts.pending>10)||resultViewCache.has(JSON.stringify([other,source,sort,40])))return;
  requestIdleCallback(deadline=>{
   if(owner!==dialog||!owner.open||document.hidden||ctx!==resultViewContext||current()!==c||resultLimit!==40||$('bmView').value!==view||$('bmSource').value!==source||$('bmSort').value!==sort||BuyerResults.rows(c)!==allRows||matches.get(matchKey(c,demandIndex))!==cached)return;
   renderResults(c,d,allRows,other);
  },{timeout:900});
 }
-function observeResultCards(){
- $('bmResults').querySelectorAll('textarea').forEach(t=>{const resize=()=>{if(!t.isConnected||!t.clientWidth)return;t.style.height='auto';t.style.height=Math.max(37,t.scrollHeight+2)+'px';};t.oninput=resize;let width=0;const observer=new ResizeObserver(()=>{if(t.clientWidth&&t.clientWidth!==width){width=t.clientWidth;resize();}});observer.observe(t);noteResizeObservers.push(observer);});$('bmResults').querySelectorAll('img').forEach(img=>img.onerror=()=>{const note=document.createElement('span');note.className='bm-image-missing bm-thumb';note.textContent='照片暫無法載入';img.replaceWith(note);});
+function observeResultCards(target=$('bmResults')){
+ const notes=target.querySelectorAll('textarea');
+ if(notes.length){
+  const widths=new WeakMap();
+  const observer=new ResizeObserver(entries=>{
+   for(const {target:t,contentRect} of entries){
+    if(!contentRect.width||widths.get(t)===contentRect.width)continue;
+    widths.set(t,contentRect.width);t.oninput?.();
+   }
+  });
+  for(const t of notes){
+   t.oninput=()=>{if(!t.isConnected||!t.clientWidth)return;t.style.height='auto';t.style.height=Math.max(37,t.scrollHeight+2)+'px';};
+   observer.observe(t);
+  }
+  noteResizeObservers.push(observer);
+ }
+ target.querySelectorAll('img').forEach(img=>img.onerror=()=>{const note=document.createElement('span');note.className='bm-image-missing bm-thumb';note.textContent='照片暫無法載入';img.replaceWith(note);});
 
 }
 
