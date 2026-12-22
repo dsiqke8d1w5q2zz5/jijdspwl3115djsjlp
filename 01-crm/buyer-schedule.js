@@ -14,7 +14,7 @@ function listingKinds(c,rows){
 }
 function sync(c,rows,save,now=new Date()){
  if(!c||c._deleted||c.archived||c.buyerMatching?.auto!==true)return false;
- const date=day(now),state=c.buyerMatching,ack=Date.parse(state.acknowledgedAt)||0,ds=c.bDemands?.length?c.bDemands:[c];
+ const date=day(now),state=root.BuyerGrouping?.reviewState?.(c)||c.buyerMatching,ack=Date.parse(state.acknowledgedAt)||0,ds=c.bDemands?.length?c.bDemands:[c];
  const id='buyer-match:'+c.id+':'+date,old=c.searchReportEvents,items=structuredClone(old||[]),existing=items.find(s=>s.id===id);
  const priorities={},events={},matched=new Map();let kindsById;
  for(const p of rows){
