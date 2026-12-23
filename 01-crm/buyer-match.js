@@ -44,7 +44,7 @@ function savedSelection(){
  const records=JSON.parse(CRMCustomerStorage.get()||'[]');
  return records.filter(c=>!c._deleted&&!c.archived&&!c._system&&c.buyerMatching?.auto===true&&hasType(c,'經營買方')).map(c=>({id:c.id,demands:demands(c).map(d=>Object.fromEntries(['areaCities','areaDists','areaDisplay','roomTypes','budgetMin','budgetMax','budget','want','noWant','matchCriteria'].filter(k=>d[k]!==undefined).map(k=>[k,d[k]])))}));
 }
-function queueHelperSync(){clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncHelper().catch(()=>{}),300);}
+function queueHelperSync(){clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncHelper().catch(e=>window.CRMErrors?.record('搜尋設定同步',e)),300);}
 async function syncHelper(){
  if(syncFlight)return syncFlight;
  syncFlight=(async()=>{
@@ -515,9 +515,9 @@ async function pollAutomaticResultsImpl(options){
  if(automaticPolling||document.hidden||(!options.report&&(mobileMatch.matches||dialog?.open)))return;
  const selected=buyers().filter(c=>c.buyerMatching?.auto===true);if(!selected.length)return;
  automaticPolling=true;
+ try{
  await window.CRMEditingIdle?.wait();
  const signature=JSON.stringify(selected.map(c=>[c.id,demands(c)]));if(signature!==automaticSelection){automaticRevision=undefined;automaticJob=undefined;automaticSelection=signature;}
- try{
   await BuyerResults.ready(selected.map(c=>c.id));
   if(!options.report&&Date.now()-lastCloudPoll>15*60000){
    try{
@@ -539,8 +539,8 @@ async function pollAutomaticResultsImpl(options){
    const {job}=await helperRequest('progress',{jobId:automaticJob?.id,resultVersion:automaticJob?.resultVersion,pages:automaticJob?.pages,status:automaticJob?.status,skipUnchanged:true},5000);
    if(job?.feed)await runAutomaticBatch(selected.filter(c=>job.buyerId?String(c.id)===job.buyerId:!job.buyerIds||job.buyerIds.includes(String(c.id))),job.feed);
    automaticRevision=data.revision;automaticJob=job;
-  }catch{}
- }catch(e){console.warn('自動配對行程暫未更新',e);}
+  }catch(e){window.CRMErrors?.record('買方配案進度',e);}
+ }catch(e){window.CRMErrors?.record('買方配案',e);console.warn('自動配對行程暫未更新',e);}
  finally{automaticPolling=false;}
 }
 setTimeout(pollAutomaticResults,1500);

@@ -22,6 +22,6 @@ async function stopBatch(){if(launchBusy)return;const data=latest[scope];if(!dat
 async function retryDetails(){if(launchBusy)return;lock(true);try{const data=latest[scope];if(!data?.id||data.busy)return;await request('dailyDetailsRetry',{jobId:data.id});await refresh(scope);watch(scope);}catch(e){message(e.message);}finally{lock(false);}}
 async function retry(){if(launchBusy)return;lock(true);try{if(scope==='buyers')await BuyerMatching.prepareBulk();else await InventoryMarket.prepareBulk();await request('batchRetry',{scope});await refresh(scope);watch(scope);}catch(e){message(e.message);}finally{lock(false);}}
 document.querySelectorAll('[data-bulk]').forEach(b=>b.onclick=()=>start(b.dataset.bulk));
-setInterval(()=>{if(document.hidden||dialog?.open||launchBusy)return;for(const kind of ['buyers','inventory'])refresh(kind).catch(()=>{});},15000);
+setInterval(()=>{if(document.hidden||dialog?.open||launchBusy)return;for(const kind of ['buyers','inventory'])refresh(kind).catch(e=>window.CRMErrors?.record(kind==='buyers'?'買方搜尋進度':'物件搜尋進度',e));},15000);
 window.BulkSearch={start};
 })();
