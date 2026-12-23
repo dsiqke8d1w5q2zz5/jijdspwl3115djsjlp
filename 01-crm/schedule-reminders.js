@@ -34,10 +34,10 @@ function database(){try{return JSON.parse(CRMCustomerStorage.get()||'[]');}catch
 async function sync(){
  if(flight)return;const cfg=config();if(!cfg.endpoint||!cfg.key){cloudMessage='LINE 尚未連線';return;}
  const pref=preferenceRecord(),changedAt=pref.reminderPreferencesUpdatedAt;const clients=database().filter(c=>c.id).map(c=>({id:String(c.id),revision:new Date(Math.max(Date.parse(c.updatedAt)||0,Date.parse(changedAt)||0)).toISOString(),items:E.items(c,pref.reminderPreferences,changedAt)}));const body=JSON.stringify(clients);if(body===lastSync)return;
- flight=true;cloudMessage='LINE 提醒同步中';try{for(let i=0;i<clients.length;i+=10){const r=await fetch(cfg.endpoint+'/sync',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},body:JSON.stringify({clients:clients.slice(i,i+10)}),signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('同步失敗');}lastSync=body;cloudMessage='LINE 提醒已同步';}catch{cloudMessage='LINE 同步失敗，網頁開啟時會重試';}finally{flight=false;document.querySelectorAll('.schedule-reminder').forEach(row=>row.parentElement.dispatchEvent(new Event('change')));}
+ flight=true;cloudMessage='LINE 提醒同步中';try{for(let i=0;i<clients.length;i+=10){const r=await fetch(cfg.endpoint+'/sync',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},body:JSON.stringify({clients:clients.slice(i,i+10)}),signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('同步失敗');}lastSync=body;cloudMessage='LINE 提醒已同步';}catch(e){window.CRMErrors?.record('行程提醒同步',e);cloudMessage='LINE 同步失敗，網頁開啟時會重試';}finally{flight=false;document.querySelectorAll('.schedule-reminder').forEach(row=>row.parentElement.dispatchEvent(new Event('change')));}
 }
 function changed(){clearTimeout(timer);timer=setTimeout(()=>{sync();},300);}
 window.addEventListener('crm:buyers-saved',changed);window.addEventListener('storage',changed);window.addEventListener('online',changed);
-setInterval(()=>{sync();},30000);setTimeout(changed,1500);
+setInterval(()=>{sync().catch(e=>window.CRMErrors?.record('行程提醒',e));},30000);setTimeout(changed,1500);
 window.ScheduleReminders={mount,read,settings,sync};
 })();

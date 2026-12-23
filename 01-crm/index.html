@@ -1734,11 +1734,62 @@
 <script src="./vendor/lz-string-1.5.0.min.js"></script>
 <script src="./customer-storage.js?v=20261203lag1"></script>
 <script>
+// Local diagnostics. Never persist request payloads, full URLs or stacks.
+window.CRMErrors = (() => {
+ const key='crm.localErrors.v1';
+ let memory=[],temporary=false;
+ function read(){
+  if(!temporary)try{
+   const data=JSON.parse(localStorage.getItem(key)||'[]');
+   if(Array.isArray(data))return data.filter(x=>x&&typeof x.time==='number'&&typeof x.message==='string').slice(0,50);
+  }catch{}
+  return memory;
+ }
+ function record(source,error,url,line,col){
+  try{
+   const frame=String(error?.stack||'').match(/\/([\w.-]+\.(?:js|html))(?:\?[^:\s]*)?:(\d+):(\d+)/);
+   const file=String(url||'').split(/[?#]/)[0].split('/').pop();
+   const where=[/^[\w.-]+\.(js|html)$/.test(file)?file:frame?.[1]||(url?'index.html':''),line||frame?.[2],col||frame?.[3]].filter(Boolean).join(':');
+   const message=String(error?.message||error||'未知錯誤').replace(/(?:https?|file|chrome-extension):\/\/\S+|Bearer\s+\S+|[\w.+-]+@[\w.-]+|(?:\d[- ]?){8,}|[\w-]{40,}/gi,'[隱藏]').slice(0,240);
+   const rows=read(),time=Date.now();
+   const i=rows.findIndex(x=>x.source===source&&x.where===where&&x.message===message&&time-x.time<300000);
+   const count=i<0?1:Number(rows.splice(i,1)[0].count||1)+1;
+   memory=[{time,source,where,message,count},...rows].slice(0,50);
+   try{localStorage.setItem(key,JSON.stringify(memory));}catch{temporary=true;}
+  }catch{}
+ }
+ function panel(view){
+  const body=view.querySelector('.daily-notice-body');
+  body.style.overflowY='auto';
+  const box=document.createElement('section');
+  box.style.cssText='max-height:38dvh;overflow-y:auto;flex:none;overflow-wrap:anywhere;border-bottom:1px solid #dbe5ec;padding-bottom:12px';
+  body.prepend(box);
+  function draw(){
+   const rows=read();
+   box.innerHTML='<strong>最近錯誤</strong> <button type="button">更新紀錄</button><div style="font-size:14px;margin:6px 0;color:#475569"></div>';
+   box.querySelector('button').onclick=draw;
+   box.querySelector('div').textContent=temporary?'目前只能保留在此分頁。':'僅存於此瀏覽器，最多 50 筆。5 分鐘內相同錯誤合併顯示。';
+   if(!rows.length)box.append('目前沒有錯誤紀錄');
+   for(const x of rows){
+    const row=document.createElement('div'),title=document.createElement('strong');
+    row.style.cssText='padding:8px 0;border-top:1px solid #e5edf3;line-height:1.55';
+    title.textContent=new Date(x.time).toLocaleString('zh-TW')+' · '+x.source+(x.count>1?' × '+x.count:'');
+    row.append(title,document.createElement('br'),[x.message,x.where].filter(Boolean).join(' · '));
+    box.append(row);
+   }
+  }
+  draw();
+ }
+ return {record,panel};
+})();
+addEventListener('unhandledrejection',e=>CRMErrors.record('非同步工作',e.reason));
+
 window.onerror = function(msg, url, line, col, err) {
     if (msg === 'Script error.' && line === 0) return true;
     if (msg === 'ResizeObserver loop completed with undelivered notifications.' || msg === 'ResizeObserver loop limit exceeded') { console.warn('版面尺寸將於下一幀更新:', msg); return true; }
     if (window._inErrorHandler) return; // 防遞迴
     window._inErrorHandler = true;
+    CRMErrors.record('網頁程式',err||msg,url,line,col);
     try { console.error('JS錯誤:', msg, '行號:', line, err); } catch(_e){}
     try { showToast('系統發生錯誤，請重新整理', 'error', 4000); } catch(_e){}
     window._inErrorHandler = false;
@@ -2590,6 +2641,7 @@ var _syncRetryCount = 0;
 var _expectedCloudCount = null; // 上一次上傳後雲端「應該」有的 DB 長度，用於 verify 比對
 var _syncRetryTimer = null;
 function _onSyncFail(status) {
+    CRMErrors.record('雲端上傳','未收到成功確認');
     _syncInFlight = false;
     // 自動重試 3 次，指數退避（2s, 5s, 10s）
     if (_syncRetryCount < 3) {
@@ -2660,6 +2712,7 @@ function startAutoCheck() {
         // 有未上傳的變更時，先推上傳；否則拉雲端
         // 注意：不在這裡重置 _syncRetryCount，避免 3 次失敗後 interval 又狂丟
         // （_onSyncFail 本身已有 2s/5s/10s 退避與手動重試按鈕）
+        try {
         if (_crmHasPending() && navigator.onLine !== false) {
             // 若正在失敗重試中（_syncRetryTimer 存在），跳過這次 interval 避免重複
             if (_syncRetryTimer) return;
@@ -2667,6 +2720,7 @@ function startAutoCheck() {
         } else {
             autoFetchCloud();
         }
+        } catch(e) { CRMErrors.record('背景同步',e); }
     }, 60 * 1000);
 }
 // 頁面切回前景時：有 pending 先推；沒有就強拉最新
@@ -2683,7 +2737,8 @@ document.addEventListener('visibilitychange', function() {
 });
 function autoFetchCloud(force, onDone) {
     var _doneCalled = false;
-    function _fetchFailed() {
+    function _fetchFailed(reason) {
+        CRMErrors.record('雲端讀取',reason||'連線失敗');
         if (typeof onDone !== 'function') { var status=document.getElementById('cloudStatus');if(status)status.textContent='無法取得雲端資料，稍後自動重試'; }
         _fireDone(false);
     }
@@ -2918,7 +2973,7 @@ function autoFetchCloud(force, onDone) {
                 else if (status && _crmHasPending()) status.textContent = '資料已讀取，本機變更待上傳確認…';
                 else if (status) status.innerHTML = '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#22C55E;margin-right:4px;vertical-align:middle"></span>已同步 ' + new Date().toLocaleTimeString('zh-TW') + '（' + DB.filter(function(c){return !c._system;}).length + '筆）';
             _fireDone(!CRMCustomerStorage.failed);
-        } catch(e) { console.error('雲端同步解析失敗:', e); _fireDone(false); }
+        } catch(e) { CRMErrors.record('雲端資料解析',e); console.error('雲端同步解析失敗:', e); _fireDone(false); }
     };
     script.src = CLOUD_URL + '?callback=' + cbName + '&t=' + Date.now();
     script.onerror = function() { delete window[cbName]; if (script.parentNode) script.parentNode.removeChild(script); _fetchFailed(); };
@@ -2926,7 +2981,7 @@ function autoFetchCloud(force, onDone) {
     // 逾時清理：避免 JSONP 掛起導致 callback 閉包永久洩漏。
     // 90 秒（原 30 秒）：Apps Script 久未使用會冷啟動，實測首次回應可達 30 秒，
     // 太短會在「上傳前強制拉取合併」時提前放行，造成本機舊資料覆蓋雲端。
-    setTimeout(function() { if (window[cbName]) { delete window[cbName]; if (script.parentNode) script.parentNode.removeChild(script); _fetchFailed(); } }, 90000);
+    setTimeout(function() { if (window[cbName]) { delete window[cbName]; if (script.parentNode) script.parentNode.removeChild(script); _fetchFailed('等候超過 90 秒'); } }, 90000);
 }
 startAutoCheck();
 window.addEventListener('pageshow', function(e) { if(e.persisted) { startAutoCheck(); } });
@@ -13760,22 +13815,22 @@ function deleteMktTemplate(idx) {
 <link rel="stylesheet" href="schedule-reminders.css?v=20261008prefs307">
 <script src="reminder-engine.js?v=20261008prefs307"></script>
 <script src="editing-idle.js?v=20261203smooth1"></script>
-<script src="schedule-reminders.js?v=20261118tabs401"></script>
+<script src="schedule-reminders.js?v=20261223diag1"></script>
 <script src="buyer-match-engine.js?v=20261220history"></script>
 <script src="buyer-demands.js?v=20261202bath1"></script>
 <script src="buyer-results.js?v=20261222insights1"></script>
 <script src="buyer-grouping.js?v=20261222insights1"></script>
 <script src="inventory-market-engine.js?v=20261220history"></script>
 <script src="inventory-feed-scope.js?v=20261203scope1"></script>
-<script src="inventory-market.js?v=20261222insights1"></script>
+<script src="inventory-market.js?v=20261223diag1"></script>
 <script src="buyer-schedule.js?v=20261222insights1"></script>
 <script src="daily-search-report.js?v=20261220timing"></script>
-<script src="buyer-match.js?v=20261223drop1"></script>
-<script src="bulk-search.js?v=20261220shared"></script>
+<script src="buyer-match.js?v=20261223diag1"></script>
+<script src="bulk-search.js?v=20261223diag1"></script>
 <script src="seller-layout.js?v=20261118tabs401"></script>
 <script src="template-archive.js?v=20261007drag289"></script>
 <link rel="stylesheet" href="template-archive.css?v=20261007drag289">
-<script src="daily-search-notice.js?v=20261223drop1"></script>
+<script src="daily-search-notice.js?v=20261223diag1"></script>
 <link rel="stylesheet" href="daily-search-notice.css?v=20261222insights1">
 <link rel="stylesheet" href="buyer-helper-update.css?v=20261118tabs401">
 <script src="buyer-helper-update.js?v=20261221guard"></script>
