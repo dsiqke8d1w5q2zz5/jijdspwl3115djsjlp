@@ -385,6 +385,8 @@
         .dash-section.dash-rental > #dashExpiringRental { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
         .dash-sec-title { font-size: 17px; font-weight: 800; color: #475569; margin: -12px -12px 5px -12px; padding: 10px 12px; background: linear-gradient(135deg, #F0F4FA 0%, #F7F9FF 100%); border-bottom: 1px solid rgba(26,58,92,0.1); border-radius: 12px 12px 0 0; }
         .dash-list { font-size: 18px; }
+        :is(#dashExpiringSeller,#dashExpiringRental) .dash-item {margin-inline:0;padding-inline:0 3px}
+        :is(#dashExpiringSeller,#dashExpiringRental) .dash-done-btn {min-width:24px;min-height:24px}
         .dash-item { padding: 3px 8px; margin: 0 -8px; border-bottom: 1px solid rgba(200,164,90,0.15); display: flex; align-items: center; gap: 8px; border-radius: 6px; transition: background 0.15s; }
         .dash-item:last-child { border-bottom: none; }
         .dash-item:hover { background: #F0F4F8; }
@@ -4132,33 +4134,44 @@ function renderDashboard() {
             var dk = c._dk || ('expire_' + c.id + '_' + (c[dateField] || ''));
             return '<div class="dash-item" style="cursor:pointer;align-items:flex-start">' +
                 '<span class="dash-item-info" style="color:'+(d<=0?'#EF4444':'')+'">'+label+'</span>' +
-                '<span class="dash-item-name" onclick="showDet(\''+esc(c.id)+'\')" style="display:flex;align-items:baseline;gap:4px;white-space:normal;overflow:visible;text-overflow:clip">'+
-                    '<span style="flex-shrink:0">'+esc(c.name)+'<span style="font-weight:400;color:#475569;font-size:14px"> ·</span></span>'+
-                    '<span style="font-weight:400;color:#475569;font-size:14px;flex:1;min-width:0;word-break:break-all;line-height:1.4">'+esc(infoFn(c))+'</span>'+
+                '<span class="dash-item-name" onclick="showDet(\''+esc(c.id)+'\')" style="display:block;overflow-wrap:anywhere;white-space:normal;overflow:visible;text-overflow:clip">'+
+                    '<span style="overflow-wrap:anywhere;">' +esc(c.name)+'<span style="font-weight:400;color:#475569;font-size:14px"> ·</span></span>'+
+                    '<span style="font-weight:400;color:#475569;font-size:14px;margin-left:4px;overflow-wrap:anywhere;line-height:1.4">'+esc(infoFn(c)).replace(/([0-9０-９]{1,6}(?:巷|弄|號|樓))/g,'<span style="white-space:nowrap">$1</span>')+'</span>'+
                 '</span>' +
-                '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();_dismissAlert(\''+esc(dk)+'\',\'確定已處理「'+esc(c.name)+'」的到期提醒？\\n（續約後會重新出現）\')" title="已處理" style="font-size:13px;padding:2px 4px;flex-shrink:0"><i class="ti ti-circle-check" style="color:#059669"></i><span class="dash-done-txt"> 完成</span></button></div>';
+                '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();_dismissAlert(\''+esc(dk)+'\',\'確定已處理「'+esc(c.name)+'」的到期提醒？\\n（續約後會重新出現）\')" title="已處理" style="font-size:13px;padding:2px 4px;flex-shrink:0"><span aria-hidden="true" style="color:#059669;font-weight:700">✓</span><span class="dash-done-txt"> 完成</span></button></div>';
         }).join('') : '<div class="dash-empty">'+emptyMsg+'</div>';
     }
     // 庫存合約即將到期（15天內）— 多物件逐筆提醒；僅舊資料使用主欄位
     function expirationLabel(property, properties, rental) {
-        var nameField = rental ? 'rCommunity' : 'community';
-        var addressField = rental ? 'rAddr' : 'addr';
-        var name = property[nameField] || '';
-        var address = property[addressField] || '';
-        var shortAddress = typeof compactPropertyAddress === 'function' ? compactPropertyAddress(address) || address : address;
-        var sameName = properties.filter(function(p) { return p && !p._deleted && !p.archived && !p.spArchived && p[nameField] === name; }).length > 1;
-        if (sameName && properties.some(function(p) {
-            return p && p !== property && p[nameField] === name && p[addressField] !== address &&
-                typeof compactPropertyAddress === 'function' && compactPropertyAddress(p[addressField]) === shortAddress;
-        })) shortAddress = address.replace(/^(?:臺北市|台北市|新北市|桃園市|臺中市|台中市|臺南市|台南市|高雄市)/, '');
-        return name ? name + (sameName && shortAddress ? ' · ' + shortAddress : '') : shortAddress || '未命名物件';
+        function parts(p) {
+            var name = String((rental ? p.rCommunity : p.community) || '').trim();
+            var address = String((rental ? p.rAddr : p.addr || p.sAddr) || '').trim();
+            // Some imported records contain a street address in the community field.
+            if (/(?:路|街|大道)(?:[一二三四五六七八九十0-9０-９]+段)?\s*[0-9０-９]+(?:巷|弄|號|之|-)/.test(name) ||
+                (name === address && /路|街|大道/.test(name))) {
+                address = address || name;
+                name = '';
+            }
+            var local = address.replace(/[\s　]/g,'').replace(/^[0-9０-９]{3,6}/,'')
+                .replace(/^(?:臺北市|台北市|新北市|桃園市|臺中市|台中市|臺南市|台南市|高雄市|基隆市|新竹市|嘉義市|新竹縣|苗栗縣|彰化縣|南投縣|雲林縣|嘉義縣|屏東縣|宜蘭縣|花蓮縣|臺東縣|台東縣|澎湖縣|金門縣|連江縣)/,'');
+            var street = local.match(/^(.+?(?:大道|路|街|道)(?:[一二三四五六七八九十0-9０-９]+段)?)(?=[0-9０-９]|地下|$)/);
+            return {name:name, road:street ? street[1] : local, local:local};
+        }
+        var current = parts(property);
+        var peers = properties.filter(function(p) {
+            return p && p!==property && !p._deleted && !p.archived && !p.spArchived;
+        }).map(parts).filter(function(p){return p.name===current.name;});
+        if (current.name && !peers.length) return current.name;
+        var duplicate = peers.some(function(p){return p.road===current.road;});
+        var label = duplicate ? current.local : current.road;
+        return [current.name,label].filter(Boolean).join(' · ') || '未命名物件';
     }
     var expSeller = [];
     DB.forEach(function(c) {
         if (c._system || c._deleted || c.archived || !hasType(c,'庫存屋主')) return;
         // 主欄位（單物件或舊資料）
         if (!(c.sProperties && c.sProperties.length) && c.contractEnd && daysUntilExpire(c.contractEnd) <= 15 && !_isDismissed('expire_' + c.id + '_' + c.contractEnd)) {
-            expSeller.push({ id:c.id, name:c.name, contractEnd:c.contractEnd, info:(c.community||c.sAddr||'') });
+            expSeller.push({ id:c.id, name:c.name, contractEnd:c.contractEnd, info:expirationLabel(c,[],false) });
         }
         // 多物件
         if (c.sProperties && c.sProperties.length) {
@@ -4188,7 +4201,7 @@ function renderDashboard() {
             });
         } else if (c.rEndDate && isRentalExpiring(c.rEndDate) && !_isDismissed('expire_' + c.id + '_' + c.rEndDate)) {
             // 舊資料：沒有 rProperties，退回扁平欄位
-            expRental.push({ id:c.id, name:c.name, rEndDate:c.rEndDate, rCommunity:(c.rCommunity||''), rAddr:(c.rAddr||'') });
+            expRental.push({ id:c.id, name:c.name, rEndDate:c.rEndDate, rCommunity:expirationLabel(c,[],true), rAddr:(c.rAddr||'') });
         }
     });
     expRental.sort(function(a,b) { return (a.rEndDate||'').localeCompare(b.rEndDate||''); });
