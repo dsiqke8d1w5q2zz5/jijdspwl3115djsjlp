@@ -214,3 +214,11 @@ dialog.bm-confirm-dialog{position:fixed;inset:0;margin:auto;width:min(480px,calc
 .bm-dialog .bm-heading{flex-wrap:nowrap}
 .bm-dialog .bm-heading h2,.bm-dialog #bmVersion{flex:none}
 .bm-dialog #bmBuyerName{flex:0 1 auto;white-space:normal}
+
+.bm-change-marker>.bm-change-drop{color:#964007;background:#ffedd5}
+.bm-change-marker>.bm-change-drop.is-today{color:white;background:#b74708}
+.bm-change-marker>time{font-size:13px;line-height:1.2;color:#5b7086;font-variant-numeric:tabular-nums}
+.bm-row-main .bm-price.bm-reduced{display:flex;align-items:baseline;justify-content:flex-end;gap:3px 8px;flex-wrap:wrap;font-variant-numeric:tabular-nums;width:auto;max-width:100%;white-space:nowrap;flex-shrink:0}
+.bm-price.bm-reduced del{font-size:14px;color:#637284;font-weight:400;text-decoration-thickness:1px}
+.bm-row-sub .bm-price-drop:not(.bm-budget-entry){color:#983f06;font-weight:600}
+.bm-card:has(.bm-reduced) .bm-row-main{flex-wrap:wrap;row-gap:4px}

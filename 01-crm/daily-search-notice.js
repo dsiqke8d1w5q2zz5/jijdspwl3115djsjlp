@@ -26,6 +26,15 @@ function captureReviewed(c,watchId,view){
 }
 function commitReviewed(snapshot){const saved=reviewed();for(const [id,events] of snapshot){let prior={};try{prior=Object.fromEntries(JSON.parse(saved[id]));}catch{}saved[id]=JSON.stringify(Object.entries({...prior,...events}).sort(([a],[b])=>a.localeCompare(b)));}localStorage.setItem(reviewKey,JSON.stringify(saved));if(dialog?.open)refreshChanges(dialog);}
 function returnToReport(detail){if(dialog?.open&&(detail?._reportEntries||detail?._fromDailyReport)){detail.close();refreshChanges(dialog);dialog.querySelector('[data-change-tab][aria-selected="true"]')?.focus({preventScroll:true});}}
+function dropCaption(c,events){
+ if(typeof BuyerResults==='undefined')return '';
+ const key=Object.keys(events).find(id=>events[id]==='Down');
+ const p=BuyerResults.rows(c).find(x=>x.id+'|Down|'+x.priceDroppedAt===key);
+ const old=Number(p?.priceBeforeDrop),now=Number(p?.price);
+ if(!(old>now&&now>0&&Number.isFinite(old)))return '';
+ const fmt=n=>n.toLocaleString('zh-TW',{maximumFractionDigits:2});
+ return ' · '+fmt(old)+' → '+fmt(now)+' 萬 · ↓'+fmt(old-now)+' 萬（'+((old-now)*100/old).toFixed(1)+'%）';
+}
 function changes(day,selected,pending=false){
  const savedReviews=reviewed();
  const groups=[['買方配案',[]],['物件追蹤',[]]];
@@ -45,10 +54,10 @@ function changes(day,selected,pending=false){
  const events=isReviewed?allEvents:Object.fromEntries(Object.entries(allEvents).filter(([id,kind])=>seen[id]!==kind));
  const counts={};for(const kind of Object.values(events))counts[kind]=(counts[kind]||0)+1;
  const labels={New:'首次收錄',部分新上市:'新增刊登',疑似重刊:'疑似重刊',Down:'降價',已下架:isReviewed?'已下架':'新下架',其中一筆已下架:isReviewed?'部分刊登下架':'部分新下架',成交:'新公布成交',成交更正:'成交更正',重新上架:'重新上架'};
- const ordered=Object.entries(counts).sort(([a],[b])=>changePriority(a)-changePriority(b));const badges=ordered.map(([kind,n])=>{const tone=kind==='New'||kind==='部分新上市'||kind==='疑似重刊'||kind==='重新上架'?'new':kind==='Down'?'price':/下架/.test(kind)?'off':'trade';return '<span data-change-event="'+esc(kind)+'" class="daily-change-badge daily-change-'+tone+'">'+esc(labels[kind]||kind)+' <b>'+n+'</b> 筆</span>';}).join('');if(badges)groups[inventory?1:0][1].push({isReviewed,counts,priority:Object.entries(events).reduce((rank,[id,kind])=>Math.min(rank,
+ const ordered=Object.entries(counts).sort(([a],[b])=>changePriority(a)-changePriority(b));const badges=ordered.map(([kind,n])=>{const tone=kind==='New'||kind==='部分新上市'||kind==='疑似重刊'||kind==='重新上架'?'new':kind==='Down'?'price':/下架/.test(kind)?'off':'trade';return '<span data-change-event="'+esc(kind)+'" class="daily-change-badge daily-change-'+tone+'">'+esc(labels[kind]||kind)+' <b>'+n+'</b> 筆'+(kind==='Down'&&n===1&&!inventory?dropCaption(c,events):'')+'</span>';}).join('');if(badges)groups[inventory?1:0][1].push({isReviewed,counts,priority:Object.entries(events).reduce((rank,[id,kind])=>Math.min(rank,
  inventory?(['Down','New','部分新上市'].includes(kind)?3:6+changePriority(kind)):
  kind==='Down'&&c.buyerMatching?.saved?.includes(id.split('|')[0])?0:
- (row.matchPriority?.[id]??(4+changePriority(kind)))),Infinity),html:'<li class="daily-change-item'+(isReviewed?' daily-change-reviewed':'')+'"><button type="button" class="daily-change-row" data-change-client="'+esc(c.id)+'" data-change-record="'+esc(row.id)+'" data-change-kind="'+(inventory?'inventory':'buyers')+'"><b class="daily-change-name">'+esc(c.sName||c.name||'')+'</b><span class="daily-change-property">'+esc(row.propertyRef?.label||'')+'</span><span class="daily-change-badges">'+badges+'</span><span class="daily-change-arrow" aria-hidden="true">›</span></button><button type="button" class="daily-add-schedule" data-schedule-client="'+esc(c.id)+'" data-schedule-record="'+esc(row.id)+'" '+((c.schedules||[]).some(x=>!x._deleted&&x.sourceReportKey===row.id)?'disabled':'')+'>'+((c.schedules||[]).some(x=>!x._deleted&&x.sourceReportKey===row.id)?'已加入':'加入行程')+'</button><button type="button" class="daily-review" data-review-key="'+esc(reviewId)+'" data-review-signature="'+esc(signature)+'" aria-pressed="'+isReviewed+'" title="'+(isReviewed?'撤回已看標記':'標記已看')+'">'+(isReviewed?'撤回':'✓ 已看')+'</button></li>'});}}
+ (row.matchPriority?.[id]??(4+changePriority(kind)))),Infinity),html:'<li class="daily-change-item'+(isReviewed?' daily-change-reviewed':'')+'"><button type="button" class="daily-change-row" data-drop-events="'+esc(JSON.stringify(Object.keys(events).filter(k=>events[k]==='Down')))+'" data-change-client="'+esc(c.id)+'" data-change-record="'+esc(row.id)+'" data-change-kind="'+(inventory?'inventory':'buyers')+'"><b class="daily-change-name">'+esc(c.sName||c.name||'')+'</b><span class="daily-change-property">'+esc(row.propertyRef?.label||'')+'</span><span class="daily-change-badges">'+badges+'</span><span class="daily-change-arrow" aria-hidden="true">›</span></button><button type="button" class="daily-add-schedule" data-schedule-client="'+esc(c.id)+'" data-schedule-record="'+esc(row.id)+'" '+((c.schedules||[]).some(x=>!x._deleted&&x.sourceReportKey===row.id)?'disabled':'')+'>'+((c.schedules||[]).some(x=>!x._deleted&&x.sourceReportKey===row.id)?'已加入':'加入行程')+'</button><button type="button" class="daily-review" data-review-key="'+esc(reviewId)+'" data-review-signature="'+esc(signature)+'" aria-pressed="'+isReviewed+'" title="'+(isReviewed?'撤回已看標記':'標記已看')+'">'+(isReviewed?'撤回':'✓ 已看')+'</button></li>'});}}
  groups.forEach(([,rows])=>rows.sort((a,b)=>Number(a.isReviewed)-Number(b.isReviewed)||a.priority-b.priority));
  const unread=groups.findIndex(([,rows])=>rows.some(row=>!row.isReviewed));
  const recap=rows=>{
@@ -71,7 +80,19 @@ function openChange(view,row,eventKind){
  const watchId=row.dataset.changeRecord.slice('inventory-watch:'.length,-11),entry=InventoryMarket.entries().find(e=>String(e.c.id)===String(c.id)&&e.config.id===watchId);
  if(!entry){view.querySelector('[data-message]').textContent='此物件的追蹤設定已變更，請從客戶資料查看。';return;}
  const kinds=[...row.querySelectorAll('[data-change-event]')].map(b=>b.dataset.changeEvent);const off=eventKind?['已下架','其中一筆已下架'].includes(eventKind):kinds.length>0&&kinds.every(k=>['已下架','其中一筆已下架'].includes(k));const reportEntries=[...view.querySelectorAll('[data-change-kind="inventory"]')].map(el=>{const watch=el.dataset.changeRecord.slice('inventory-watch:'.length,-11),found=InventoryMarket.entries().find(e=>String(e.c.id)===el.dataset.changeClient&&e.config.id===watch),kinds=[...el.querySelectorAll('[data-change-event]')].map(b=>b.dataset.changeEvent);return found?{key:found.key,inventoryView:kinds.length&&kinds.every(k=>['已下架','其中一筆已下架'].includes(k))?'expired':'active'}:null;}).filter(Boolean);InventoryMarket.open(entry.key,false,{inventoryView:off?'expired':'active',reportEntries});
- }else{if(c.buyerMatching?.auto!==true){view.querySelector('[data-message]').textContent='此買方目前未開啟配案，請從客戶資料查看。';return;}BuyerMatching.open(c.id);const detail=document.querySelector('.bm-dialog[open]');if(detail)detail._fromDailyReport=true;}
+ }else{if(c.buyerMatching?.auto!==true){view.querySelector('[data-message]').textContent='此買方目前未開啟配案，請從客戶資料查看。';return;}BuyerMatching.open(c.id);const detail=document.querySelector('.bm-dialog[open]');if(detail)detail._fromDailyReport=true;
+ if(detail&&eventKind==='Down'){
+  const keys=new Set(JSON.parse(row.dataset.dropEvents||'[]'));
+  const listings=BuyerResults.rows(c).filter(p=>keys.has(p.id+'|Down|'+p.priceDroppedAt));
+  const demand=detail.querySelector('#bmDemand'),select=detail.querySelector('#bmView');
+  const index=(c.bDemands||[]).findIndex(d=>listings.some(p=>BuyerMatchEngine.evaluate(d,p).status!=='excluded'));
+  if(index>=0&&demand&&demand.value!==String(index)){demand.value=String(index);demand.dispatchEvent(new Event('change'));}
+  detail._reportDrops=keys;
+  if(!select.querySelector('[value="reportDrops"]'))select.add(new Option('本次報告降價','reportDrops'));
+  detail.querySelector('#bmSource').value='';select.value='reportDrops';select.dispatchEvent(new Event('change'));
+  detail.querySelector('#bmResults').scrollTop=0;
+ }
+ }
 }
 function addSchedule(view,button){
  const c=DB.find(c=>String(c.id)===button.dataset.scheduleClient&&!c._deleted&&!c.archived),key=button.dataset.scheduleRecord;
