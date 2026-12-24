@@ -13859,10 +13859,14 @@ function deleteMktTemplate(idx) {
 #mailEntry[hidden]{display:none!important}
 #mailEntry{cursor:pointer;white-space:nowrap}
 @media(max-width:550px){#cardMail .mailrow{grid-template-columns:22px 1fr;gap:3px 10px}#cardMail .mailrow span:last-child{grid-column:2}#cardMail .mailhead{display:flex;gap:8px}#cardMail .mailhead span:last-child:before{content:'／ '}}
+#cardMail [data-alert]{padding:8px 10px;background:#fff4d9;color:#854900;border-radius:8px}
+#cardMail .fresh{background:#fffaef}
+#cardMail .fresh span:last-child:before{content:'新增';display:inline-block;padding:0 6px;margin-right:6px;font-size:14px;color:#854900;background:#ffebba;border-radius:4px}
 </style>
 <dialog id="cardMail" aria-labelledby="mailTitle">
 <header><strong id="mailTitle">成交賀卡名單</strong><button type="button" data-exit>關閉</button></header>
-<div class="mailbody"><p>依目前成交篩選，同卡同址合寫一張。額外地址預設不勾選，請確認後再寄送。</p>
+<div class="mailbody"><p>依目前成交篩選，每人一列。額外地址預設不勾選，請確認後再寄送。</p>
+<div data-alert hidden><strong></strong> <button type="button">已查看本頁新增地址</button></div>
 <details><summary></summary><div></div></details>
 <label class="mailrow mailhead"><input type="checkbox" aria-label="全選所有地址，含額外地址"><span>姓名</span><span>地址（含郵遞區號）</span></label>
 <div data-rows></div></div>
@@ -13882,11 +13886,11 @@ function greetingRows(cards){
    addresses.forEach((a,i)=>{
     const addr=txt(a.addr),zip=txt(a.zip),key=addr.normalize('NFKC').replace(/^\d{3}(?:\d{2,3})?\s*(?=.{2}[縣市])/,'').replace(/\s/g,'').replace(/臺/g,'台');
     if(!groups.has(key))groups.set(key,{names:new Set(),addr,zip:'',selected:false});
-    const g=groups.get(key);g.names.add(n);g.selected||=i===0;
+    const g=groups.get(key);n.split('、').map(x=>x.trim()).filter(Boolean).forEach(x=>g.names.add(x));g.selected||=i===0;
     if(zip&&!/^\d{3}/.test(g.addr))g.zip=zip;
    });
   }
-  for(const [addressKey,g] of groups)rows.push({identity:JSON.stringify([c.id??name,addressKey]),name:[...g.names].join('、'),address:[g.zip,g.addr].filter(Boolean).join(' '),selected:g.selected});
+  for(const [addressKey,g] of groups)for(const recipient of g.names)rows.push({identity:JSON.stringify([c.id??name,addressKey]),name:recipient,address:[g.zip,g.addr].filter(Boolean).join(' '),selected:g.selected});
  }
  return {rows,missing};
 }
@@ -13904,20 +13908,50 @@ async function openGreetingMail(){
  }
  let ids;
  const note=q('.mailbody p');
- note.textContent='同卡同址合寫一張。勾選會自動儲存在此瀏覽器，額外地址預設不勾選。';
+ note.textContent='每人一列。勾選會自動儲存在此瀏覽器，額外地址預設不勾選。';
  try{
   const saved=readSelection();
-  ids=await Promise.all(rows.map(async r=>{
-   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(r.identity));
+  const knownKey='crm.greetingReviewed.v1',banner=q('[data-alert]');
+  banner.hidden=true;
+  async function digest(value){
+   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
    return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+  }
+  const readKnown=()=>new Set(JSON.parse(localStorage.getItem(knownKey)||'[]'));
+  if(localStorage.getItem(knownKey)===null){
+   const existing=greetingRows(DB.filter(c=>!c._deleted&&!c._system&&hasType(c,'成交客戶'))).rows;
+   const known=Object.keys(saved).filter(k=>/^[a-f0-9]{64}$/.test(k));
+   if(!known.length)known.push(...await Promise.all([...new Set(existing.map(r=>r.identity))].map(digest)));
+   if(known.length)localStorage.setItem(knownKey,JSON.stringify(known));
+  }
+  const known=readKnown();
+  await Promise.all(rows.map(async r=>{
+   r.addressId=await digest(r.identity);
+   r.personId='p:'+await digest(JSON.stringify([r.identity,r.name]));
+   const choice=saved[r.personId]??saved[r.addressId];
+   if(typeof choice==='boolean')r.selected=choice;
+   r.fresh=!known.has(r.addressId);
   }));
-  rows.forEach((r,i)=>{if(typeof saved[ids[i]]==='boolean')r.selected=saved[ids[i]];});
+  rows.sort((a,b)=>Number(b.fresh)-Number(a.fresh));
+  ids=rows.map(r=>r.personId);
+  const added=new Set(rows.filter(r=>r.fresh).map(r=>r.addressId));
+  banner.hidden=!added.size;
+  banner.querySelector('strong').textContent='新增 '+added.size+' 筆地址，已排在最上方';
+  banner.querySelector('button').onclick=()=>{
+   try{
+    const reviewed=readKnown();
+    added.forEach(id=>reviewed.add(id));
+    localStorage.setItem(knownKey,JSON.stringify([...reviewed]));
+    banner.hidden=true;
+    box.querySelectorAll('.fresh').forEach(el=>el.classList.remove('fresh'));
+   }catch{note.textContent='無法儲存已查看狀態，請檢查瀏覽器儲存空間。';}
+  };
  }catch{note.textContent='無法讀取本機勾選紀錄，請確認名單後再匯出。';}
  if(d.open||curFilter!=='成交客戶')return;
  box.replaceChildren();
  const checks=rows.map(r=>{
   const label=document.createElement('label'),check=document.createElement('input');
-  label.className='mailrow';check.type='checkbox';check.checked=r.selected;label.append(check);
+  label.className=r.fresh?'mailrow fresh':'mailrow';check.type='checkbox';check.checked=r.selected;label.append(check);
   for(const value of [r.name,r.address]){const span=document.createElement('span');span.textContent=value;label.append(span);}
   box.append(label);return check;
  });
@@ -13939,7 +13973,7 @@ async function openGreetingMail(){
  }
  all.onchange=()=>{checks.forEach(x=>x.checked=all.checked);remember();};box.onchange=remember;
  q('[data-exit]').onclick=()=>d.close();
- d.onclose=()=>{box.replaceChildren();q('details div').textContent='';save.onclick=box.onchange=all.onchange=null;};
+ d.onclose=()=>{q("[data-alert]").hidden=true;q("[data-alert] button").onclick=null;box.replaceChildren();q('details div').textContent='';save.onclick=box.onchange=all.onchange=null;};
  save.onclick=()=>{
   const cell=v=>'"'+v.replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
   const csv=['姓名,地址',...rows.filter((r,i)=>checks[i].checked).map(r=>cell(r.name)+','+cell(r.address))].join('\r\n');
