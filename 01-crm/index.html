@@ -13886,16 +13886,34 @@ function greetingRows(cards){
     if(zip&&!/^\d{3}/.test(g.addr))g.zip=zip;
    });
   }
-  for(const g of groups.values())rows.push({name:[...g.names].join('、'),address:[g.zip,g.addr].filter(Boolean).join(' '),selected:g.selected});
+  for(const [addressKey,g] of groups)rows.push({identity:JSON.stringify([c.id??name,addressKey]),name:[...g.names].join('、'),address:[g.zip,g.addr].filter(Boolean).join(' '),selected:g.selected});
  }
  return {rows,missing};
 }
-function openGreetingMail(){
+async function openGreetingMail(){
  const d=document.getElementById('cardMail'),q=s=>d.querySelector(s);
  const {rows,missing}=greetingRows(getData()),box=q('[data-rows]'),all=q('.mailhead input'),save=q('[data-save]');
  q('details').hidden=!missing.length;q('details').open=false;
  q('summary').textContent='資料不全，未列入 '+missing.length+' 人';
  q('details div').textContent=missing.join('、');
+ const storeKey='crm.greetingSelection.v1';
+ function readSelection(){
+  const data=JSON.parse(localStorage.getItem(storeKey)||'{}');
+  if(!data||typeof data!=='object'||Array.isArray(data))throw Error();
+  return data;
+ }
+ let ids;
+ const note=q('.mailbody p');
+ note.textContent='同卡同址合寫一張。勾選會自動儲存在此瀏覽器，額外地址預設不勾選。';
+ try{
+  const saved=readSelection();
+  ids=await Promise.all(rows.map(async r=>{
+   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(r.identity));
+   return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+  }));
+  rows.forEach((r,i)=>{if(typeof saved[ids[i]]==='boolean')r.selected=saved[ids[i]];});
+ }catch{note.textContent='無法讀取本機勾選紀錄，請確認名單後再匯出。';}
+ if(d.open||curFilter!=='成交客戶')return;
  box.replaceChildren();
  const checks=rows.map(r=>{
   const label=document.createElement('label'),check=document.createElement('input');
@@ -13909,7 +13927,17 @@ function openGreetingMail(){
   all.disabled=!rows.length;all.checked=count>0&&count===rows.length;all.indeterminate=count>0&&count<rows.length;
   save.disabled=!count;q('output').textContent='已選 '+count+' / '+rows.length+' 張';
  }
- all.onchange=()=>{checks.forEach(x=>x.checked=all.checked);update();};box.onchange=update;
+ function remember(){
+  update();
+  try{
+   if(!ids)throw Error();
+   const saved=readSelection();
+   checks.forEach((x,i)=>saved[ids[i]]=x.checked);
+   localStorage.setItem(storeKey,JSON.stringify(saved));
+   note.textContent='勾選已儲存在此瀏覽器。下次開啟會沿用，其他電腦不會同步。';
+  }catch{note.textContent='無法儲存勾選，關閉前請先匯出名單。';}
+ }
+ all.onchange=()=>{checks.forEach(x=>x.checked=all.checked);remember();};box.onchange=remember;
  q('[data-exit]').onclick=()=>d.close();
  d.onclose=()=>{box.replaceChildren();q('details div').textContent='';save.onclick=box.onchange=all.onchange=null;};
  save.onclick=()=>{
