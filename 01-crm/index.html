@@ -953,6 +953,7 @@
         <div class="main-fixed-top">
             <div class="main-bar">
                 <h2 id="filterTitle" style="display:none">全部客戶</h2>
+                <button type="button" hidden class="sort-sel" id="mailEntry" onclick="openGreetingMail()">匯出賀卡名單</button>
                 <span class="archive-toggle" id="archiveToggle" style="display:none" onclick="toggleShowArchived()">顯示封存</span>
                 <button id="buyerMatchEntry" class="sort-sel" type="button" onclick="BuyerMatching.open()" hidden>買方需求配對</button>
                 <select class="sort-sel" id="sortSel" onchange="saveListView();render()" style="margin-left:auto">
@@ -4466,6 +4467,7 @@ function render() {
         if (archEl) archEl.textContent = arch ? '（'+arch+'）' : '';
     });
     // 封存切換按鈕：僅在可封存的類型頁面顯示
+    document.getElementById('mailEntry').hidden = curFilter !== '成交客戶';
     var showToggle = ARCHIVABLE.includes(curFilter) && (_typeArch[curFilter] || 0) > 0;
     document.getElementById('archiveToggle').style.display = showToggle ? '' : 'none';
 
@@ -13838,5 +13840,85 @@ function deleteMktTemplate(idx) {
 <link rel="stylesheet" href="common-tools.css?v=20261007instant283">
 <script src="dashboard-actions.js?v=20261007actions286"></script>
 <link rel="stylesheet" href="dashboard-actions.css?v=20261118tabs401">
+<style>
+#cardMail{width:min(780px,94vw);max-width:94vw;max-height:88dvh;margin:auto;border:0;padding:0;border-radius:15px;color:#193955;box-shadow:0 15px 55px #102a4340}
+#cardMail[open]{display:flex;flex-direction:column}
+#cardMail::backdrop{background:#102a4377}
+#cardMail header,#cardMail footer{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:14px 18px;background:#f3f7fb}
+#cardMail strong,#cardMail output{margin-right:auto}
+#cardMail button{border:1px solid #bdcddd;background:white;color:inherit;border-radius:8px;padding:8px 13px;font:inherit;cursor:pointer}
+#cardMail button[data-save]{background:#163957;color:white}
+#cardMail button:disabled{opacity:.5;cursor:default}
+#cardMail .mailbody{overflow:auto;overflow-wrap:anywhere;font-size:15px;padding:0 16px 12px}
+#cardMail .mailrow{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,2fr);align-items:start;gap:10px;padding:11px 4px;border-bottom:1px solid #e0e7ee;cursor:pointer;line-height:1.55}
+#cardMail input{width:18px;height:18px;accent-color:#166956;margin:2px 0}
+#cardMail .mailhead{position:sticky;top:0;background:white;color:#526980;font-weight:700}
+#cardMail details{color:#915100;margin:10px 0}
+#cardMail summary{cursor:pointer}
+.main-bar:has(#mailEntry:not([hidden])){flex-wrap:wrap;gap:8px}
+#mailEntry[hidden]{display:none!important}
+#mailEntry{cursor:pointer;white-space:nowrap}
+@media(max-width:550px){#cardMail .mailrow{grid-template-columns:22px 1fr;gap:3px 10px}#cardMail .mailrow span:last-child{grid-column:2}#cardMail .mailhead{display:flex;gap:8px}#cardMail .mailhead span:last-child:before{content:'／ '}}
+</style>
+<dialog id="cardMail" aria-labelledby="mailTitle">
+<header><strong id="mailTitle">成交賀卡名單</strong><button type="button" data-exit>關閉</button></header>
+<div class="mailbody"><p>依目前成交篩選，同卡同址合寫一張。額外地址預設不勾選，請確認後再寄送。</p>
+<details><summary></summary><div></div></details>
+<label class="mailrow mailhead"><input type="checkbox" aria-label="全選所有地址，含額外地址"><span>姓名</span><span>地址（含郵遞區號）</span></label>
+<div data-rows></div></div>
+<footer><output aria-live="polite"></output><button type="button" data-save>匯出 CSV</button></footer>
+</dialog>
+<script>
+function greetingRows(cards){
+ const rows=[],missing=[];
+ const txt=v=>String(v??'').trim(),list=a=>Array.isArray(a)?a:[];
+ for(const c of cards){
+  const groups=new Map(),name=txt(c.name)||txt(c.cName);
+  const people=[{name,addr:c.addr||c.cAddr,zip:c.addr?c.zip:c.cZip,extraAddrs:[...list(c.basicAddrs??c.cBasicAddrs),...list(c.cAddrs)]},
+   ...list(c.contacts?.length?c.contacts:c.cContacts).filter(p=>p&&(txt(p.name)!==name||p.addr||p.extraAddrs?.length))];
+  for(const p of people){
+   const n=txt(p.name),addresses=[p,...list(p.extraAddrs)].filter(a=>txt(a?.addr));
+   if(!n||!addresses.length){missing.push((n||'未填姓名')+'（'+(n?'缺地址':'缺姓名')+'）');continue;}
+   addresses.forEach((a,i)=>{
+    const addr=txt(a.addr),zip=txt(a.zip),key=addr.normalize('NFKC').replace(/^\d{3}(?:\d{2,3})?\s*(?=.{2}[縣市])/,'').replace(/\s/g,'').replace(/臺/g,'台');
+    if(!groups.has(key))groups.set(key,{names:new Set(),addr,zip:'',selected:false});
+    const g=groups.get(key);g.names.add(n);g.selected||=i===0;
+    if(zip&&!/^\d{3}/.test(g.addr))g.zip=zip;
+   });
+  }
+  for(const g of groups.values())rows.push({name:[...g.names].join('、'),address:[g.zip,g.addr].filter(Boolean).join(' '),selected:g.selected});
+ }
+ return {rows,missing};
+}
+function openGreetingMail(){
+ const d=document.getElementById('cardMail'),q=s=>d.querySelector(s);
+ const {rows,missing}=greetingRows(getData()),box=q('[data-rows]'),all=q('.mailhead input'),save=q('[data-save]');
+ q('details').hidden=!missing.length;q('details').open=false;
+ q('summary').textContent='資料不全，未列入 '+missing.length+' 人';
+ q('details div').textContent=missing.join('、');
+ box.replaceChildren();
+ const checks=rows.map(r=>{
+  const label=document.createElement('label'),check=document.createElement('input');
+  label.className='mailrow';check.type='checkbox';check.checked=r.selected;label.append(check);
+  for(const value of [r.name,r.address]){const span=document.createElement('span');span.textContent=value;label.append(span);}
+  box.append(label);return check;
+ });
+ if(!rows.length)box.textContent='目前沒有可寄送的地址';
+ function update(){
+  const count=checks.filter(x=>x.checked).length;
+  all.disabled=!rows.length;all.checked=count>0&&count===rows.length;all.indeterminate=count>0&&count<rows.length;
+  save.disabled=!count;q('output').textContent='已選 '+count+' / '+rows.length+' 張';
+ }
+ all.onchange=()=>{checks.forEach(x=>x.checked=all.checked);update();};box.onchange=update;
+ q('[data-exit]').onclick=()=>d.close();
+ d.onclose=()=>{box.replaceChildren();q('details div').textContent='';save.onclick=box.onchange=all.onchange=null;};
+ save.onclick=()=>{
+  const cell=v=>'"'+v.replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
+  const csv=['姓名,地址',...rows.filter((r,i)=>checks[i].checked).map(r=>cell(r.name)+','+cell(r.address))].join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));a.download='成交賀卡名單-'+localDateISO()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ };
+ update();d.showModal();q('.mailbody').scrollTop=0;
+}
+</script>
 </body>
 </html>
