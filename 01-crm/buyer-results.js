@@ -78,12 +78,17 @@ function importSession(feed){
  feed=buyerFeed(feed);
  let worker;
  try{
-  worker=new Worker('buyer-import-worker.js?v=20261220history');
+  worker=new Worker('buyer-import-worker.js?v=20261226net1');
   worker.postMessage({feed});
  }catch{worker?.terminate();return null;}
  const fingerprint=feedKey(feed);
  let broken=false;
- worker.onerror=()=>{broken=true;};
+ const workerFailed=e=>{
+  e.preventDefault?.();
+  if(!broken)root.CRMErrors?.record('買方背景匯入',e.message||'背景匯入中斷，改用頁面處理',e.filename,e.lineno,e.colno);
+  broken=true;
+ };
+ worker.onerror=workerFailed;
  return {
   close:()=>worker.terminate(),
   async apply(c){
@@ -96,7 +101,7 @@ function importSession(feed){
    const write=writeQueue.then(()=>new Promise((resolve,reject)=>{
     if(broken){reject(Error('背景匯入中斷'));return;}
     const timer=setTimeout(()=>reject(Error('背景匯入逾時')),60000);
-    worker.onerror=worker.onmessageerror=()=>{clearTimeout(timer);reject(Error('背景匯入未完成'));};
+    worker.onerror=worker.onmessageerror=e=>{workerFailed(e);clearTimeout(timer);reject(Error('背景匯入未完成'));};
     worker.onmessage=({data})=>{clearTimeout(timer);if(data.error)reject(Error(data.error));else resolve(data.result);};
     worker.postMessage({buyer,at});
    })).then(value=>{

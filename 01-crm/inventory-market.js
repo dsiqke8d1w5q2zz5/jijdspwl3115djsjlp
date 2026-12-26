@@ -3,7 +3,7 @@
 function statusTime(value){const n=Date.parse(value);if(!Number.isFinite(n))return '<small class="status-time">日期未記錄</small>';return '<small class="status-time">'+new Date(n).toLocaleDateString('en-US',{timeZone:'Asia/Taipei',month:'2-digit',day:'2-digit'})+'</small>';}
 
 const background=typeof WorkerGlobalScope!=='undefined'&&globalThis instanceof WorkerGlobalScope;
-if(background)importScripts('buyer-match-engine.js?v=20261220history','buyer-grouping.js?v=20261220history','inventory-market-engine.js?v=20261220history');
+if(background)importScripts('buyer-match-engine.js?v=20261220history','buyer-grouping.js?v=20261222insights1','inventory-market-engine.js?v=20261220history');
 else window.addEventListener('crm:daily-search-started',()=>{if(dialog?.open)tick();});
 const E=InventoryMarketEngine,names={yungching:'永慶',sinyi:'信義','591':'591',moi:'官方實價登錄','moi-presale':'官方預售屋實價登錄'},esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let verificationFlight=false;let dialog,key='',latestJob=null,states=new Map(),connection,flight=false,helperText='',synced='',lastOfficial=0,official,pollTimer;
 if(background){
@@ -133,13 +133,13 @@ async function importInventory(batch,original,config,feed){
  try{
   if(!batch.worker||(!batch.slots.has(original)&&batch.slots.size>=4)){
    batch.worker?.terminate();batch.slots=new Map();
-   batch.worker=new Worker('inventory-market.js?v=20261220history');
+   batch.worker=new Worker('inventory-market.js?v=20261226net1');
   }
   const w=batch.worker,send=!batch.slots.has(original);
   if(send)batch.slots.set(original,batch.slots.size);
   const state=await new Promise((resolve,reject)=>{
    const timer=setTimeout(()=>reject(Error('背景追蹤逾時')),60000);
-   w.onerror=w.onmessageerror=()=>{clearTimeout(timer);reject(Error('背景追蹤無法使用'));};
+   w.onerror=w.onmessageerror=e=>{e.preventDefault?.();window.CRMErrors?.record('庫存背景追蹤',e.message||'改用頁面處理');clearTimeout(timer);reject(Error('背景追蹤無法使用'));};
    w.onmessage=({data})=>{clearTimeout(timer);if(data.error)reject(Error(data.error));else resolve(data.state);};
    w.postMessage({slot:batch.slots.get(original),feed:send?original:undefined,config,sources:feed.sources});
   });
@@ -179,7 +179,40 @@ async function cleanLegacyReports(){
 let inventoryResultRevision,inventoryResultSelection;
 let tickFlight;
 function tick(force=false,options={}){if(tickFlight)return tickFlight;tickFlight=tickImpl(force,options).finally(()=>tickFlight=null);return tickFlight;}
-async function tickImpl(force=false,options={}){if(flight)return;flight=true;const batch=new WeakMap();try{await window.CRMEditingIdle?.wait();if(!options.report){await cleanLegacyReports();migrateReminderLabels();}const list=entries().filter(e=>e.config.enabled||e.config.transactionsEnabled);if(!list.length){await sync();return;}const selectionKey=JSON.stringify(list.map(e=>e.config));if(selectionKey!==inventoryResultSelection){inventoryResultRevision=undefined;inventoryResultSelection=selectionKey;}if(!options.report)await sync().catch(e=>helperText=e.message);if(!options.report&&(force||Date.now()-lastOfficial>15*60000)){try{const r=await fetch((location.hostname==='dsiqke8d1w5q2zz5.github.io'?'https://raw.githubusercontent.com/dsiqke8d1w5q2zz5/jijdspwl3115djsjlp/main/01-crm/data/inventory-transactions.json':'./data/inventory-transactions.json')+'?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('成交資料暫時無法取得');const response=await r.json();let data=response.inventoryTransactions;if(!data){if(location.hostname==='dsiqke8d1w5q2zz5.github.io'){const initial=await fetch('./data/inventory-transactions.json?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!initial.ok)throw Error('成交資料暫時無法取得');data=await initial.json();}else data=response;}if(data.schema!==1||!Array.isArray(data.listings))throw Error('成交資料格式不符');official=data;lastOfficial=Date.now();}catch(e){window.CRMErrors?.record('成交資料',e);helperText+='；'+e.message;}}if(official&&!options.report)for(const e of list)await ingest(e,official,batch);try{const data=await request('last',{scope:'inventory',revision:inventoryResultRevision},3000),progress=await request('progress',{jobId:latestJob?.id,resultVersion:latestJob?.resultVersion,pages:latestJob?.pages,status:latestJob?.status,skipUnchanged:true},3000);latestJob=progress.job;for(const e of list){const id='inventory:'+e.config.id,feed=data.inventoryFeeds?.[id];if(feed)await ingest(e,feed,batch);if(data.last?.inventoryIds?.includes(id))await ingest(e,data.last,batch);if(ownsJob(e,progress.job)&&progress.job.feed)await ingest(e,progress.job.feed,batch);}inventoryResultRevision=data.revision;observeSearch(progress.job);helperText=idleStatus(current());if(progress.job?.status==='running')pollProgress();}catch(e){window.CRMErrors?.record('庫存搜尋進度',e);helperText=e.message;}}catch(e){window.CRMErrors?.record('庫存行情',e);helperText='更新未完成：'+e.message;}finally{batch.worker?.terminate();flight=false;if(dialog?.open)renderResults();}}
+let retryAt=0,retryDelay=0;
+async function loadTransactions(){
+ const path='data/inventory-transactions.json';
+ const urls=['./'+path];
+ if(location.hostname==='dsiqke8d1w5q2zz5.github.io')urls.push('https://raw.githubusercontent.com/dsiqke8d1w5q2zz5/jijdspwl3115djsjlp/main/01-crm/'+path);
+ for(const url of urls){
+  try{
+   const r=await fetch(url,{cache:'no-cache',signal:AbortSignal.timeout(90000)});
+   if(!r.ok)throw Error('成交資料 HTTP '+r.status);
+   const response=await r.json(),data=response?.inventoryTransactions??response;
+   if(data?.schema!==1||!Array.isArray(data.listings)||!Array.isArray(data.sources))throw Error('成交資料格式不符');
+   return data;
+  }catch(e){
+   if(url===urls[urls.length-1]||navigator.onLine===false)throw e.name==='TimeoutError'?Error('成交資料下載超過 90 秒'):e;
+  }
+ }
+}
+async function tickImpl(force=false,options={}){if(flight)return;flight=true;const batch=new WeakMap();try{await window.CRMEditingIdle?.wait();if(!options.report){await cleanLegacyReports();migrateReminderLabels();}const list=entries().filter(e=>e.config.enabled||e.config.transactionsEnabled);if(!list.length){await sync();return;}const selectionKey=JSON.stringify(list.map(e=>e.config));if(selectionKey!==inventoryResultSelection){inventoryResultRevision=undefined;inventoryResultSelection=selectionKey;}if(!options.report)await sync().catch(e=>helperText=e.message);
+const tracked=list.filter(e=>e.config.transactionsEnabled);
+if(!options.report&&tracked.length){
+ if(force||(Date.now()>=retryAt&&Date.now()-lastOfficial>15*60000)){
+  try{
+   official=await loadTransactions();
+   lastOfficial=Date.now();retryAt=retryDelay=0;
+  }catch(e){
+   retryDelay=Math.min(15,retryDelay?retryDelay*2:2);
+   retryAt=Date.now()+retryDelay*60000;
+   window.CRMErrors?.record('成交資料',e.message+'，'+retryDelay+' 分鐘後重試');
+   helperText+='；'+e.message;
+  }
+ }
+ if(official)for(const e of tracked)await ingest(e,official,batch);
+}
+try{const data=await request('last',{scope:'inventory',revision:inventoryResultRevision},3000),progress=await request('progress',{jobId:latestJob?.id,resultVersion:latestJob?.resultVersion,pages:latestJob?.pages,status:latestJob?.status,skipUnchanged:true},3000);latestJob=progress.job;for(const e of list){const id='inventory:'+e.config.id,feed=data.inventoryFeeds?.[id];if(feed)await ingest(e,feed,batch);if(data.last?.inventoryIds?.includes(id))await ingest(e,data.last,batch);if(ownsJob(e,progress.job)&&progress.job.feed)await ingest(e,progress.job.feed,batch);}inventoryResultRevision=data.revision;observeSearch(progress.job);helperText=idleStatus(current());if(progress.job?.status==='running')pollProgress();}catch(e){window.CRMErrors?.record('庫存搜尋進度',e);helperText=e.message;}}catch(e){window.CRMErrors?.record('庫存行情',e);helperText='更新未完成：'+e.message;}finally{batch.worker?.terminate();flight=false;if(dialog?.open)renderResults();}}
 function safeURL(url,image=false){try{const u=new URL(url);return u.protocol==='https:'&&['yungching.com.tw','sinyi.com.tw','591.com.tw','land.moi.gov.tw'].some(d=>u.hostname===d||u.hostname.endsWith('.'+d))?u.href:'';}catch{return '';}}
 function sourceLinks(group,id,expanded){const out=[];for(const source of ['yungching','sinyi','591','moi','moi-presale']){const rows=group.filter(r=>r.p.source===source);if(source==='591'&&rows.length>1&&id){out.push('<button type="button" class="source-chip source-591 im-group-toggle" data-toggle-group="'+esc(id)+'" aria-expanded="'+expanded.has(id)+'">591（'+rows.length+' 筆）'+(expanded.has(id)?' ▴':' ▾')+'</button>');continue;}rows.forEach((r,i)=>{const url=safeURL(r.p.url),label=(names[source]||source)+(rows.length>1?' '+(i+1):'');out.push(url?'<a class="source-chip source-'+source+'" href="'+esc(url)+'" target="_blank" rel="noopener" title="'+esc(r.p.title)+'">'+esc(label)+'</a>':'<span class="source-chip source-'+source+'">'+esc(label)+'</span>');});}return out.join('');}
 function candidatePanel(e,s){const pending=Object.values(s?.candidates||{}).filter(p=>E.candidate(e.config,p));const decisions=Object.entries(e.config.buildingDecisions||{});if(!pending.length&&!decisions.length)return '';const card=(p,action)=>{const url=safeURL(p.url),image=safeURL(p.image,true);return '<article class="im-row">'+(image?'<img src="'+esc(image)+'" alt="物件照片" loading="lazy" referrerpolicy="no-referrer">':'')+'<div class="im-main"><strong>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+esc(p.title||p.address)+'</a>':esc(p.title||p.address))+'</strong><div class="im-meta">'+esc([p.address,BuyerMatchEngine.floorRange(p)?BuyerMatchEngine.floorLabel(p):'樓層未提供','建坪 '+money(p.area)+'坪',p.age!=null?p.age+'年':'屋齡未提供',names[p.source]].filter(Boolean).join(' · '))+'</div></div><div class="im-actions"><strong>'+money(p.price)+' 萬</strong>'+action+'</div></article>';};return '<details class="im-candidates im-building-panel" '+(pending.length?'open':'')+'><summary>待確認同棟（'+pending.length+' 筆）</summary><p>以下僅路段吻合，尚未確認同棟，不計入正式結果或新增提醒。請開啟原刊登核對門牌及照片。</p>'+pending.map(p=>card(p,'<button data-building="yes" data-id="'+esc(p.id)+'">是這棟</button><button data-building="no" data-id="'+esc(p.id)+'">不是這棟</button>')).join('')+(decisions.length?'<details class="im-decisions"><summary>已判斷（'+decisions.length+' 筆，可復原）</summary>'+decisions.map(([id,d])=>card(d.listing||{id,title:id},'<span>'+ (d.same?'已確認同棟':'已排除同棟')+'</span><button data-building="undo" data-id="'+esc(id)+'">復原判斷</button>')).join('')+'</details>':'')+'</details>';}
