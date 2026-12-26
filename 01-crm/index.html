@@ -3098,7 +3098,7 @@ function isoToMDW(isoStr, showYear) {
     if (p.length !== 3) return isoStr;
     var year = parseInt(p[0]);
     var thisYear = new Date().getFullYear();
-    var d = new Date(thisYear, parseInt(p[1])-1, parseInt(p[2]));
+    var d = new Date(year, parseInt(p[1])-1, parseInt(p[2]));
     var w = ['日','一','二','三','四','五','六'][d.getDay()];
     var prefix = (showYear && year !== thisYear) ? (year-1911)+'年' : '';
     return prefix+parseInt(p[1])+'月'+parseInt(p[2])+'日 週'+w;
@@ -4336,14 +4336,14 @@ function renderDashboard() {
         if (parts.length!==3) return;
         var thisYear = new Date(now.getFullYear(), parseInt(parts[1])-1, parseInt(parts[2]));
         var diff = Math.ceil((thisYear - now) / 86400000);
-        if (diff < 0 && diff >= -1) { thisYear = new Date(now.getFullYear()+1, parseInt(parts[1])-1, parseInt(parts[2])); diff = Math.ceil((thisYear - now) / 86400000); }
+        if (diff < 0) { thisYear = new Date(now.getFullYear()+1, parseInt(parts[1])-1, parseInt(parts[2])); diff = Math.ceil((thisYear - now) / 86400000); }
         if (diff >= 0 && diff <= 7) {
             var key = id + '_' + parts[1] + parts[2];
             if (_bdayDedup[key]) return;
             _bdayDedup[key] = true;
-            var dismissKey = 'bday_'+id+'_'+(who||'')+'_'+now.getFullYear();
+            var dismissKey = 'bday_'+id+'_'+(who||'')+'_'+thisYear.getFullYear();
             if (_isDismissed(dismissKey)) return;
-            bdayList.push({ id:id, name:clientName, who:who, date:dateStr, days:diff, dismissKey:dismissKey });
+            bdayList.push({ id:id, name:clientName, who:who, date:dateStr, occurrence:_fmtDateISO(thisYear), days:diff, dismissKey:dismissKey });
         }
     }
     DB.forEach(function(c) {
@@ -4369,9 +4369,9 @@ function renderDashboard() {
     document.getElementById('dashBirthday').innerHTML = bdayList.length ? bdayList.map(function(b) {
         var label = b.days === 0 ? '今天生日！' : b.days + '天後';
         var age = '';
-        if (b.date && /^\d{4}-/.test(b.date)) { var by = parseInt(b.date.substring(0,4), 10); if (by > 1800 && by < 2200) age = (now.getFullYear()-by)+'歲'; }
+        if (b.date && /^\d{4}-/.test(b.date)) { var by = parseInt(b.date.substring(0,4), 10); if (by > 1800 && by < 2200) age = (Number(b.occurrence.slice(0,4))-by)+'歲'; }
         return '<div class="dash-item" style="cursor:pointer;flex-wrap:nowrap">' +
-            '<span class="dash-item-info" style="color:'+(b.days===0?'#EF4444':'')+'">'+esc(isoToMDW(b.date))+'</span>' +
+            '<span class="dash-item-info" style="color:'+(b.days===0?'#EF4444':'')+'">'+esc(isoToMDW(b.occurrence))+'</span>' +
             '<span class="dash-item-name" onclick="showDet(\''+esc(b.id)+'\')" title="'+esc(b.who?b.who+'（'+b.name+'）':b.name)+'" style="white-space:nowrap">'+esc(b.who||b.name)+'</span>' +
             '<span style="font-size:11px;color:#475569;white-space:nowrap;flex-shrink:0">'+esc(isoToROC(b.date))+'</span>' +
             (age ? '<span style="font-size:11px;font-weight:600;color:#5C4A32;background:#F5F0EB;padding:1px 8px;border-radius:10px;white-space:nowrap;flex-shrink:0">'+esc(age)+'</span>' : '') +
@@ -13808,10 +13808,10 @@ function deleteMktTemplate(idx) {
 <script src="image-composer.js?v=20261005audit210"></script>
 <script src="area-editor.js?v=20261118tabs401"></script>
 <script src="sync-notice.js?v=20261005audit210"></script>
-<script src="detail-properties.js?v=20261130accounts1"></script>
+<script src="detail-properties.js?v=20261226dates1"></script>
 <script src="edit-layout.js?v=20261118tabs401"></script>
 <script src="performance-filter.js?v=20261128perf5"></script>
-<script src="deal-metrics.js?v=20261128deal6"></script>
+<script src="deal-metrics.js?v=20261226dates1"></script>
 <script src="property-purpose.js?v=20261128deal4"></script>
 <script src="schedule-property.js?v=20261118tabs401"></script>
 <link rel="stylesheet" href="schedule-reminders.css?v=20261008prefs307">
