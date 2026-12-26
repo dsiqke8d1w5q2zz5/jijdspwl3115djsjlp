@@ -288,9 +288,8 @@
         if(kind==='c'){
             let unit=[...main.children].find(el=>['單價','建物單價'].includes(el.querySelector('.det-key')?.textContent));
             if(!unit){
-                const raw=v=>String(v??'').trim(),num=v=>Number(raw(v).replace(/,/g,''));
-                const valid=raw(property.price)!==''&&raw(property.parkingPrice)!==''&&num(property.buildingArea)>0&&num(property.parkingPrice)>=0&&num(property.price)>=num(property.parkingPrice);
-                const value=valid?((num(property.price)-num(property.parkingPrice))/num(property.buildingArea)).toFixed(2)+' 萬/坪':'未填';
+                const {unit:computed}=window.dealTotals(property);
+                const value=computed!==''?computed+' 萬/坪':'未填';
                 const holder=document.createElement('div');holder.innerHTML=row('建物單價',value);unit=holder.firstElementChild;main.append(unit);
             }else unit.querySelector('.det-key').textContent='建物單價';
         }
