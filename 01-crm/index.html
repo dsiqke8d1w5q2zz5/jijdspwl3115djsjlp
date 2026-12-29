@@ -935,6 +935,13 @@
 <style>
 #buyerFilter.on,.main-fixed-top #buyerFilter.on .bf-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 #buyerFilter.on .bf-row{margin:0}
+#buyerFilter.on{column-gap:25px}
+#buyerFilter.on #bfRow2{position:relative}
+#buyerFilter.on #bfRow2::before{content:"";position:absolute;left:-13px;top:6px;height:24px;border-left:1px solid #a8b8ca}
+@media(max-width:959px){
+#buyerFilter.on #bfRow2{flex-basis:100%;padding-top:8px;margin-top:3px;border-top:1px solid #d2dce6}
+#buyerFilter.on #bfRow2::before{display:none}
+}
 #buyerFilter.on button.bf-chip,#buyerExtraBtn{width:auto;min-width:48px;padding:0 10px;height:36px}
 #buyerExtraBtn,.buyer-more button{border:1px solid #bdd0e2;background:white;color:#173756;border-radius:9px;cursor:pointer;padding:8px 12px}
 #buyerExtraBtn[aria-pressed=true],.buyer-more button[type=submit]{background:#173756;color:white}
