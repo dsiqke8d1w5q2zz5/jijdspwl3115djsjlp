@@ -217,10 +217,12 @@ function originalScope(t){
  return {...rest,...originalPriceScope,covers:[],visited:[],lastIds:[],first:true,autoRetry:false,retryPass:0,retryAfter:0,proof:undefined};
 }
 function prioritizeDetails(pending,demands){
+ if(!pending.length)return [];
+ const distinct=[...new Map((demands||[]).map(d=>[JSON.stringify(d),d])).values()];
  const scores=new Map(),selected=[];
  for(const p of pending){
   let missing=Infinity;
-  for(const d of demands||[]){
+  for(const d of distinct){
    const r=BuyerMatchEngine.evaluate(d,p);
    if(r.status!=='excluded')missing=Math.min(missing,(r.pending||[]).length);
    if(!missing)break;
@@ -495,13 +497,13 @@ async function readPageDeadline(task){
 }
 // Coalesce concurrent manual checks across buyers without caching failures or extending validity.
 const live591Checks=new Map();
-async function sharedBuyerVerify(payload){
+async function sharedBuyerVerify(payload,control={}){
  const rows=payload?.rows;
- if(!Array.isArray(rows)||!rows.length||rows.length>3||!rows.every(p=>p?.source==='591'&&/^591:\d+$/.test(p.id)&&p.url==='https://sale.591.com.tw/home/house/detail/2/'+p.id.slice(4)+'.html'))return buyerVerify(payload);
+ if(!Array.isArray(rows)||!rows.length||rows.length>3||!rows.every(p=>p?.source==='591'&&/^591:\d+$/.test(p.id)&&p.url==='https://sale.591.com.tw/home/house/detail/2/'+p.id.slice(4)+'.html'))return buyerVerify(payload,control);
  const unique=[...new Map(rows.map(p=>[p.id,p])).values()];
  const missing=unique.filter(p=>!live591Checks.has(p.id));
  if(missing.length){
-  const batch=buyerVerify({rows:missing}).finally(()=>{for(const p of missing)live591Checks.delete(p.id);});
+  const batch=buyerVerify({rows:missing},control).finally(()=>{for(const p of missing)live591Checks.delete(p.id);});
   for(const p of missing)live591Checks.set(p.id,batch);
  }
  const batches=await Promise.all([...new Set(unique.map(p=>live591Checks.get(p.id)))]);
@@ -618,7 +620,7 @@ async function startDailyDetailRetry(payload={}){
   if(storageInterrupted(job))delete job.error;await BuyerStorage.remove('cancelledJob');await saveSearch({job});await resumeAlarm();return {jobId:job.id,total:pending.length};
  }finally{starting=false;}
 }
-async function boundedVerify(rows,pooled=false,jobId,stats){const control={stats,pooled,reuseDocument:pooled,jobId};let timer;try{return await Promise.race([buyerVerify({rows},control),new Promise((_,reject)=>{timer=setTimeout(()=>{control.expired=true;if(control.tabId)void removeBackgroundTab(control.tabId);reject(Object.assign(Error('單次補讀等待逾時，已保留待確認'),{code:'DETAIL_TIMEOUT'}));},90000);})]);}finally{clearTimeout(timer);}}
+async function boundedVerify(rows,pooled=false,jobId,stats){const control={stats,pooled,reuseDocument:pooled,jobId};let timer;try{return await Promise.race([sharedBuyerVerify({rows},control),new Promise((_,reject)=>{timer=setTimeout(()=>{control.expired=true;if(control.tabId)void removeBackgroundTab(control.tabId);reject(Object.assign(Error('單次補讀等待逾時，已保留待確認'),{code:'DETAIL_TIMEOUT'}));},90000);})]);}finally{clearTimeout(timer);}}
 // Authoritative results are checkpointed every batch. Only batch the optional lookup cache.
 async function flushDetailCache(chunk){
  if(!chunk.dirty)return;
@@ -637,7 +639,7 @@ async function runDailyDetailRetry(job){
  if(job.detailRetry.initial&&!searchTabs)searchTabs=[];const until=Date.now()+60000;
  try{while(job.detailRetry.pending.length){if(await holdOffline(job))return;
   const {job:latest,pauseRequest}=await searchControl();if(latest?.id!==job.id||latest.status!=='running')return;if(pauseRequest?.id===job.id&&await pauseBoundary(job))return;
-  const first=job.listings[job.detailRetry.pending[0]],ids=job.detailRetry.pending.filter(id=>job.listings[id]?.source===first?.source).slice(0,3),rows=ids.map(id=>job.listings[id]);
+  const first=job.listings[job.detailRetry.pending[0]],ids=[];for(const id of job.detailRetry.pending){if(job.listings[id]?.source===first?.source)ids.push(id);if(ids.length===3)break;}const rows=ids.map(id=>job.listings[id]);
   if(chunk.active!==first.source||searchTabs?.length>1)await trimIdleTabs(job,first.source==='591'&&chrome.offscreen?'parser591':first.source);if(first.source==='591'&&!searchTabs?.length&&chunk.active!==first.source)await retireHost();job.active=[{source:first.source,detailRetry:true}];
   // Previous batch already committed the pending IDs. Only the source changes here.
   if(chunk.active!==first.source){
@@ -773,7 +775,8 @@ async function dailyStatus(payload={}){
 
  const {statusRevision}=await BuyerStorage.get('statusRevision'),revision=statusRevision?[statusRevision,localDay(),String(payload.memberId||'')].join('|'):undefined;
  if(revision&&payload.revision===revision)return {revision,unchanged:true,scoped:!!payload.memberId,memberId:String(payload.memberId||'')};
- const saved=await BuyerStorage.get(['dailyJob','job','memberReports','batchBuyerJob','batchInventoryJob','dailyPendingDay','dailyStartedDay','lastAt','selection','inventorySelection']);
+ const saved=await BuyerStorage.get(['dailyJob',...(payload.memberId?['job','memberReports','batchBuyerJob','batchInventoryJob']:['jobGuard']),'dailyPendingDay','dailyStartedDay','lastAt','selection','inventorySelection']);
+ if(!payload.memberId)saved.job=saved.dailyJob&&saved.jobGuard?saved.jobGuard:(await BuyerStorage.get('job')).job;
  const job=saved.dailyJob||(saved.job?.kind==='auto'?saved.job:null),today=localDay();
  const selected=[...(saved.selection||[]),...(saved.inventorySelection||[])];
  const day=job?.dailyDay||(job?.startedAt?localDate(job.startedAt):'');

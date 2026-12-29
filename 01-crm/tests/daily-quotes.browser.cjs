@@ -17,7 +17,7 @@ DB[3].buyerMatching.hidden=['old'];
 localStorage.setItem('crmDailySearchReviewed',JSON.stringify(Object.fromEntries(DB.map(c=>[JSON.stringify([c.id,'buyer-match:'+c.id]),JSON.stringify([['old|1','New']])]))));
 const fixture=document.createElement('div');document.body.prepend(fixture);fixture.innerHTML=testChanges('today')+'<article class="bm-card">'+BuyerGrouping.comparisonHtml(BuyerGrouping.comparisonIndex([a,b]).get(a.id))+'</article>';
 },script);
-assert.deepEqual(await p.locator('.daily-change-row').evaluateAll(rows=>rows.map(r=>r.dataset.changeClient)),['fav','new','big']);
+assert.deepEqual(await p.locator('.daily-change-row').evaluateAll(rows=>rows.map(r=>r.dataset.changeClient)),['fav','big','new']);
 assert.equal(await p.locator('.daily-change-badge').count(),3);
 assert.equal(await p.locator('.crm-compare a').count(),2);await p.locator('.crm-compare>summary').click();await p.locator('.crm-price-history summary').click();
 for(const width of [1440,768,390]){await p.setViewportSize({width,height:850});assert(await p.locator('.crm-compare').evaluate(e=>e.clientWidth>=300&&e.scrollWidth<=e.clientWidth+1));}

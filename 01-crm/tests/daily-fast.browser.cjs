@@ -1,0 +1,26 @@
+const assert=require('assert/strict'),fs=require('fs'),path=require('path'),{chromium}=require(process.env.PLAYWRIGHT_MODULE);
+(async()=>{const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});try{const p=await b.newPage({viewport:{width:1440,height:1000}}),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route('https://**/*',r=>r.request().url().includes('buyer-feed.json')?r.fulfill({json:{schema:1,generatedAt:new Date().toISOString(),sources:[],listings:[]}}):r.abort());await p.route('http://localhost:43123/**',r=>{const f=path.resolve('01-crm','.'+new URL(r.request().url()).pathname);if(f.endsWith('inventory-transactions.json'))return r.fulfill({json:{schema:1,generatedAt:new Date().toISOString(),sources:[{id:'moi',status:'ok'}],listings:[]}});if(!fs.existsSync(f)||!fs.statSync(f).isFile())return r.fulfill({status:404,body:''});return r.fulfill({body:fs.readFileSync(f),contentType:f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':'text/css'});});await p.addInitScript(()=>{window.invCalls=[];window.invJob=null;addEventListener('message',e=>{if(e.data?.channel!=='CRM_BUYER_REQUEST'||['dailyStatus','dailyRetry'].includes(e.data.type))return;const {id,type,payload}=e.data;invCalls.push({type,payload});if(type==='cancel'&&invJob)invJob.status='cancelled';let result=type==='hello'?{version:3,extensionVersion:'1.2.14'}:type==='inventorySync'||type==='sync'?{saved:payload.length}:type==='progress'?{job:invJob}:type==='last'?{inventoryFeeds:{}}:type==='buyerVerify'?{checks:payload.rows.map(p=>({id:p.id,...(['yungching:7417941','591:20734577'].includes(p.id)?{usage:'住家用',usageEvidence:'法定用途',availability:'available'}:{})}))}:type==='inventorySearch'?{jobId:'test'}:{};postMessage({channel:'CRM_BUYER_RESPONSE',id,result},location.origin);});});await p.goto('http://localhost:43123/index.html');
+
+
+
+
+
+await p.evaluate(()=>{DB=[{id:'report-test',name:'長姓名測試'.repeat(8),schedules:[{id:'manual',memo:'修圖，回報',date:'2026-10-07'},{id:'inventory-watch:test:2026-10-07',date:'2026-10-07',memo:'新確認下架2筆',marketEvents:{a:'已下架',b:'已下架'},propertyRef:{label:'長社區地址'.repeat(25)}}],searchReportEvents:[{id:'inventory-watch:test:2026-10-07',date:'2026-10-07',marketEvents:{a:'已下架',b:'已下架',c:'New'}}]}];persist();if(_liveItems(DB[0].schedules).length!==1)throw Error('automatic reminder still visible');BuyerMatching.refreshBulkResults=async()=>{};InventoryMarket.tick=async()=>{};DB.push({id:'second',name:'第二筆',searchReportEvents:[{id:'inventory-watch:other:2026-10-07',date:'2026-10-07',marketEvents:{c:'Down'},propertyRef:{label:'測試社區'}}]});window.noticeData={current:true,day:'2026-10-07',report:{status:'running',startedAt:'2026-10-07T00:25:00Z',buyers:{total:4,completed:4},inventory:{total:17,completed:16},members:[{id:'missing',completed:false}],scopes:[{source:'591',district:'新北市',keyword:'很長的社區名稱'.repeat(20),reason:'原站尚未完成'.repeat(20)}],canRetry:true}};window.noticeCalls=[];addEventListener('message',e=>{if(e.data?.channel!=='CRM_BUYER_REQUEST'||!['dailyStatus','dailyRetry'].includes(e.data.type))return;noticeCalls.push(e.data.type);postMessage({channel:'CRM_BUYER_RESPONSE',id:e.data.id,result:e.data.type==='dailyStatus'?noticeData:{}},location.origin);},true);});
+await p.evaluate(()=>{
+ const day=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'});
+ Object.assign(noticeData,{day,revision:'report-1'});Object.assign(noticeData.report,{status:'completed',finishedAt:new Date().toISOString(),scopes:[],members:[],canRetry:false,inventory:{total:120,completed:120}});
+ DB=Array.from({length:120},(_,i)=>({id:'item'+i,name:i?'測試'+i:'長姓名測試'.repeat(10),searchReportEvents:[{id:'inventory-watch:w'+i+':'+day,date:day,marketEvents:{[i]:i%2?'New':'Down'},propertyRef:{label:i?'社區'+i:'長地址'.repeat(36)+'99999999 萬'}}]}));
+ window.start=performance.now();DailySearchNotice.open();
+});
+await p.waitForSelector('.daily-review');
+console.log(await p.evaluate(async()=>{const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const open=performance.now()-start;const tabs=document.querySelectorAll('[data-change-tab]'),t=performance.now();tabs[0].click();await frame();const a=performance.now();tabs[1].click();await frame();return {open,toBuyer:a-t,toStock:performance.now()-a}}));
+assert.equal(await p.locator('.daily-review').count(),120);
+await p.evaluate(()=>{document.querySelector('#dailyChangePanel1').scrollTop=400});
+await p.waitForTimeout(100);
+await p.locator('.daily-notice [data-close]').first().click();await p.waitForSelector('.daily-notice',{state:'detached'});
+await p.evaluate(()=>DailySearchNotice.open());await p.waitForSelector('.daily-notice-status');
+assert(await p.locator('#dailyChangePanel1').evaluate(el=>el.scrollTop>350));
+await p.locator('[data-read-page]').click();assert.equal(await p.locator('.daily-review[aria-pressed=true]').count(),120);
+await p.locator('.daily-review').first().click();assert.equal(await p.locator('.daily-review[aria-pressed=true]').count(),119);
+assert.equal(await p.evaluate(()=>Object.keys(JSON.parse(localStorage.crmDailySearchReviewed)).length),119);
+assert.deepEqual(errors,[]);}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})
