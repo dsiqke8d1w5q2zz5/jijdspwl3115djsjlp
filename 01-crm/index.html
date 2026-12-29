@@ -932,6 +932,60 @@
 }
 #dashboard .dash-reminders [data-total]{white-space:nowrap}
 </style>
+<style>
+#buyerFilter.on,.main-fixed-top #buyerFilter.on .bf-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+#buyerFilter.on .bf-row{margin:0}
+#buyerFilter.on button.bf-chip,#buyerExtraBtn{width:auto;min-width:48px;padding:0 10px;height:36px}
+#buyerExtraBtn,.buyer-more button{border:1px solid #bdd0e2;background:white;color:#173756;border-radius:9px;cursor:pointer;padding:8px 12px}
+#buyerExtraBtn[aria-pressed=true],.buyer-more button[type=submit]{background:#173756;color:white}
+.buyer-more{margin:auto;width:min(390px,94vw);max-height:90dvh;overflow:auto;padding:22px;border:none;border-radius:15px;color:#173756}
+.buyer-more::backdrop{background:#102a4355}
+.buyer-more form,.buyer-more label,.buyer-more footer{display:flex;gap:12px;align-items:center}
+.buyer-more form{flex-direction:column;align-items:stretch}
+.buyer-more h2{margin:0;font-size:19px}
+.buyer-more select{width:65%;margin-left:auto;padding:8px;border:1px solid #ccd7e4;border-radius:7px}
+.buyer-more input[type=checkbox]{width:19px;height:19px;accent-color:#167563}
+.buyer-more small{line-height:1.6;color:#516880}
+.buyer-more button:first-child{margin-right:auto}
+.card.buyer-list-card{padding:10px 14px;gap:12px;overflow-wrap:anywhere}
+.card.buyer-list-card>div{min-width:0}
+.card.buyer-list-card :is(.card-name,.card-phone,.cmeta-v,.card-meta,.card-notes-col){white-space:normal;overflow:visible;max-height:none;overflow-wrap:anywhere}
+.buyer-list-card .buyer-brief{display:flex;flex-wrap:wrap;column-gap:9px;color:#20344d}
+.buyer-list-card .buyer-price b{color:#124d82;font-size:16px}
+.buyer-list-card .buyer-want{color:#984307}
+.buyer-list-card .buyer-avoid{color:#b12328}
+.buyer-list-card summary{cursor:pointer;color:#245f90;font-size:13px;padding:2px 0}
+.buyer-list-card .card-contact{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:3px;font-size:12px;color:#667788}
+.buyer-list-card .empty-note:not(:has(textarea)){display:none!important}
+@media(hover:hover) and (pointer:fine) and (min-width:769px){.buyer-list-card:not(:hover):not(:focus-within) .add-note{opacity:0}}
+.card.buyer-list-card .card-bottom-right{position:static;margin:0;align-self:center}
+.card.buyer-list-card .card-quick-actions{display:grid;grid-template-columns:repeat(3,62px);background:none;border:none;padding:0;gap:2px}
+.card.buyer-list-card .card-quick-actions .btn-ic{min-height:52px;height:auto;width:100%;padding:5px 1px;gap:4px}
+.card.buyer-list-card .card-quick-actions .card-action-label{display:block;font-size:13px}
+@media(min-width:1200px){
+.card.buyer-list-card{display:grid;grid-template-columns:minmax(182px,17%) 1px minmax(208px,24%) 1px minmax(0,1fr) auto;align-items:center}
+.card.buyer-list-card :is(.card-main,.card-meta,.card-notes-col){width:auto;margin:0;line-height:1.45}
+.card.buyer-list-card .card-divider{display:block;height:65%;width:1px}
+}
+@media(max-width:1199px){
+.card.buyer-list-card{display:grid;grid-template-columns:2fr 3fr;gap:9px}
+.card.buyer-list-card .card-divider{display:none}
+.card.buyer-list-card :is(.card-main,.card-meta,.card-notes-col,.card-bottom-right){width:auto;margin:0;padding:0}
+.card.buyer-list-card .card-notes-col{grid-column:1/-1}
+.card.buyer-list-card .card-bottom-right{grid-column:1/-1;justify-self:end}
+}
+@media(min-width:900px) and (max-width:1199px){
+.card.buyer-list-card{grid-template-columns:minmax(190px,27%) minmax(0,1fr) auto}
+.card.buyer-list-card .card-meta{grid-column:2/-1}
+.card.buyer-list-card .card-notes-col{grid-column:1/3}
+.card.buyer-list-card .card-bottom-right{grid-column:3}
+}
+@media(max-width:650px){
+.card.buyer-list-card{grid-template-columns:100%;padding:10px}
+.card.buyer-list-card .card-bottom-right{justify-self:center}
+#buyerFilter.on button.bf-chip,#buyerExtraBtn{padding:0 8px;min-width:42px}
+}
+</style>
 </head>
 <body>
 
@@ -1080,7 +1134,7 @@
             <!-- 經營買方過濾列 -->
             <div class="buyer-filter" id="buyerFilter">
                 <div class="bf-row">
-                    <button class="bf-chip on" onclick="clearBfRoom();clearBfGrade();updateBfAllBtn();render();scrollMainTop()">全部</button>
+                    <button class="bf-chip on" onclick="buyerExtra={};clearBfRoom();clearBfGrade();updateBfAllBtn();render();scrollMainTop()">全部</button>
                     <span class="bf-sep"></span>
                     <button class="bf-chip bf-grade-a" onclick="toggleBfGrade(this,'A')">A級</button>
                     <button class="bf-chip bf-grade-b" onclick="toggleBfGrade(this,'B')">B級</button>
@@ -1095,6 +1149,7 @@
                     <button class="bf-chip" onclick="toggleBfRoom(this,'公寓')">公寓</button>
                     <button class="bf-chip" onclick="toggleBfRoom(this,'透天')">透天</button>
                     <button class="bf-chip" onclick="toggleBfRoom(this,'店辦豪土')">店辦</button>
+                    <button type="button" id="buyerExtraBtn" onclick="openBuyerFilters()">更多篩選</button>
                 </div>
             </div>
 
@@ -3970,9 +4025,84 @@ const titles = { all:'總覽','經營買方':'買方','庫存屋主':'庫存','�
 }
 
 // ── Buyer filter chips ──
+var buyerExtra = {};
+function buyerDistricts(d) {
+    return window.BuyerMatchEngine?.normalizeDemand(d).areaDists||d.areaDists||[];
+}
+function buyerDemandFits(d) {
+    return (!bfRooms.length || String(d.roomTypes||'').split(/[,，、]/).some(r=>bfRooms.includes(r.trim()))) &&
+        (!buyerExtra.district || buyerDistricts(d).includes(buyerExtra.district));
+}
+function buyerMoreTags(){
+    const f=buyerExtra;
+    return [f.district,f.days && (f.days==='none'?'無聯絡紀錄':'至少 '+f.days+' 天未聯絡'),f.unscheduled&&'未安排行程',f.auto&&'自動配對',f.fresh&&'今日新增刊登',f.drop&&'今日降價'].filter(Boolean);
+}
+function buyerExtraFits(c,today){
+    const f=buyerExtra;
+    if(f.auto && !c.buyerMatching?.auto)return false;
+    if(f.days){
+        const last=getTabLastContact(c,'經營買方');
+        if(f.days==='none'?!!last:!(last&&Date.parse(today)-Date.parse(last)>=Number(f.days)*86400000))return false;
+    }
+    if(f.unscheduled && _liveItems(c.schedules).some(x=>x.date>=today&&(!x.schedType||x.schedType==='經營買方')))return false;
+    if(f.fresh||f.drop){
+        const kinds=new Set();
+        for(const row of [...(c.searchReportEvents||[]),...(c.schedules||[])]){
+            if(row._deleted||row.date!==today||!row.matchEvents)continue;
+            for(const [key,kind] of Object.entries(row.matchEvents)){
+                const id=key.split('|')[0];
+                if(!c.searchReportSuppressions?.[key]&&!c.buyerMatching?.hidden?.includes(id)&&c.buyerMatching?.tracking?.[id]?.status!=='rejected')kinds.add(kind);
+            }
+        }
+        if((f.fresh&&!kinds.has('部分新上市'))||(f.drop&&!kinds.has('Down')))return false;
+    }
+    return true;
+}
+function openBuyerFilters(){
+    const dialog=document.createElement('dialog');
+    dialog.className='buyer-more';dialog.setAttribute('aria-labelledby','buyerMoreTitle');
+    dialog.innerHTML='<form><h2 id="buyerMoreTitle">更多篩選</h2>'+
+        '<label>行政區<select name="district"><option value="">全部行政區</option></select></label>'+
+        '<label>聯絡狀態<select name="days"><option value="">不限</option>'+[7,14,30,60,90].map(n=>'<option value="'+n+'">至少 '+n+' 天未聯絡</option>').join('')+'<option value="none">無聯絡紀錄</option></select></label>'+
+        [['unscheduled','尚未安排買方行程'],['auto','自動配對已開啟'],['fresh','今日新增刊登'],['drop','今日降價']].map(([k,v])=>'<label><input type="checkbox" name="'+k+'">'+v+'</label>').join('')+
+        '<small>新增與降價依今日已保存的配案報告。勾選多項時須全部符合。</small>'+
+        '<footer><button type="reset">重設</button><button type="button">取消</button><button type="submit">套用</button></footer></form>';
+    const form=dialog.querySelector('form'),options=new Set();
+    for(const c of DB)if(!c._deleted&&!c._system&&!c.archived&&hasType(c,'經營買方')){
+        for(const d of c.bDemands?.length?c.bDemands:[c])buyerDistricts(d).forEach(x=>options.add(x));
+    }
+    if(buyerExtra.district)options.add(buyerExtra.district);
+    for(const x of [...options].sort((a,b)=>a.localeCompare(b,'zh-TW')))form.elements.district.add(new Option(x,x));
+    for(const [k,v] of Object.entries(buyerExtra)){
+        const el=form.elements[k];if(el.type==='checkbox')el.checked=true;else el.value=v;
+    }
+    form.querySelector('[type=button]').onclick=()=>dialog.close();
+    form.onsubmit=e=>{e.preventDefault();buyerExtra=Object.fromEntries([...new FormData(form)].filter(([,v])=>v));dialog.close();updateBfAllBtn();render();scrollMainTop();};
+    dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
+}
+function buyerDemandMarkup(d){
+    const area=d.areaDisplay||[d.areaCity||[].concat(d.areaCities||[]).join('、'),buyerDistricts(d).join('、')].filter(Boolean).join(' '),rooms=String(d.roomTypes||'').replace(/[,，]/g,'、');
+    const fmt=v=>String(v||'').replace(/\d+/g,(n,i,s)=>s[i-1]==='.'?n:n.replace(/\B(?=(\d{3})+(?!\d))/g,','));
+    const lo=fmt(d.budgetMin),hi=fmt(d.budgetMax);
+    let price=lo&&hi?(lo===hi?lo:lo+'～'+hi)+' 萬':lo?lo+' 萬以上':hi?hi+' 萬以內':fmt(d.budget).replace(/(\d)\s*[-~]\s*(?=\d)/g,'$1～');
+    if(price&&!/萬|億|元/.test(price)&&/\d$/.test(price))price+=' 萬';
+    const m=d.matchCriteria||{},range=(a,b,u)=>a&&b?(String(a)===String(b)?a:a+'～'+b)+u:a?a+u+'以上':b?b+u+'以下':'';
+    const tag=(k,s)=>s?(m.optional?.includes(k)?'偏好':'')+s:'';
+    const limits=[tag('樓層',range(m.floorMin,m.floorMax,'樓')),tag('建坪',(m.areaBasis==='main'&&(m.areaMin||m.areaMax)?'主建物':'')+range(m.areaMin,m.areaMax,'坪')),tag('電梯',m.elevator==='yes'?'有電梯':m.elevator==='no'?'無電梯':'')].filter(Boolean);
+    const extra=window.BuyerMatchEngine?.summary({...d,matchCriteria:{...m,floorMin:'',floorMax:'',areaMin:'',areaMax:'',elevator:'',optional:(m.optional||[]).filter(k=>!['樓層','建坪','電梯'].includes(k))}},{advancedOnly:true});
+    return '<div class="buyer-brief">'+(area?'<strong>'+esc(area)+'</strong>':'')+(rooms?'<span>'+esc(rooms)+'</span>':'')+'</div>'+
+        (price?'<div class="buyer-price">預算 <b>'+esc(price)+'</b></div>':'')+
+        (limits.length?'<div>'+esc(limits.join('・'))+'</div>':'')+
+        (d.want?'<div class="buyer-want">想要 '+esc(d.want)+'</div>':'')+(d.noWant?'<div class="buyer-avoid">不想要 '+esc(d.noWant)+'</div>':'')+
+        (extra?'<details class="buyer-conditions" onclick="event.stopPropagation()"><summary>'+(m.keywords?'社區／路段與其他條件':'其他條件')+'</summary>'+esc(extra)+'</details>':'');
+}
+
 function updateBfAllBtn() {
     var allBtn = document.querySelector('#buyerFilter .bf-chip[onclick*="clearBfRoom"]');
-    if (allBtn) allBtn.classList.toggle('on', !bfRooms.length && !bfGrade);
+    if (allBtn) allBtn.classList.toggle('on', !bfRooms.length && !bfGrade && !buyerMoreTags().length);
+    const more=document.getElementById('buyerExtraBtn'),count=buyerMoreTags().length;
+    more.textContent='更多篩選'+(count?' ('+count+')':'');
+    more.setAttribute('aria-pressed',String(!!count));
 }
 function scrollMainTop() { var el = document.querySelector('.main-scroll'); if (el) el.scrollTop = 0; }
 function toggleBfRoom(btn, room) {
@@ -4032,12 +4162,9 @@ function getData() {
     if (q) list = list.filter(c => customerSearchReasons(c,q).length>0);
     // Buyer filters
     if (curFilter === '經營買方') {
-        if (bfRooms.length) list = list.filter(function(c) {
-            var demands = c.bDemands || [];
-            if (demands.length) return demands.some(function(bd){ var rooms=(bd.roomTypes||'').split(','); return bfRooms.some(function(r){return rooms.includes(r);}); });
-            var rooms = (c.roomTypes||'').split(',');
-            return bfRooms.some(function(r){ return rooms.includes(r); });
-        });
+        const day=localDateISO();
+        if(buyerMoreTags().length)list=list.filter(c=>buyerExtraFits(c,day));
+        if(bfRooms.length||buyerExtra.district)list=list.filter(c=>(c.bDemands?.length?c.bDemands:[c]).some(buyerDemandFits));
         if (bfGrade) list = list.filter(c => (c.bGrade||'') === bfGrade);
         if (bfCity) list = list.filter(function(c) {
             var demands = c.bDemands || [];
@@ -4688,6 +4815,7 @@ function renderCard(c) {
         }).join('');
         const statusTag = !cTypes.includes('經營買方') && c.status ? `<span class="tag s-${esc(c.status)}">${esc(c.status)}</span>` : '';
         const notesText = (getTypeNote(c, showType) || (curFilter==='all' ? getAllNotes(c) : getTypeNote(c, curFilter)) || '').trim();
+        const buyerListCard=curFilter==='經營買方'&&showType==='經營買方';
         const _tabLC = getTabLastContact(c, curFilter);
         const dateLabel = _tabLC ? relTime(_tabLC) : '';
         const createdLabel = c.created ? '建檔 '+isoToROC((c.created||'').slice(0,10)) : '';
@@ -4740,6 +4868,12 @@ function renderCard(c) {
                 }
                 if (!_bd) _bd = cc.bDemands[0];
             }
+            if(buyerListCard){
+                const ds=cc.bDemands?.length?cc.bDemands:[cc];
+                const chosen=(bfRooms.length||buyerExtra.district)?ds.find(buyerDemandFits)||_bd||cc:_bd||cc;
+                meta+=buyerDemandMarkup(chosen);
+                if(ds.length>1)meta+='<details onclick="event.stopPropagation()"><summary>其他需求（'+(ds.length-1)+'）</summary>'+ds.filter(d=>d!==chosen).map(buyerDemandMarkup).join('')+'</details>';
+            } else {
             var _area = _bd ? _bd.areaDisplay : cc.areaDisplay;
             var _rooms = _bd ? _bd.roomTypes : cc.roomTypes;
             var _budget = _bd ? _bd.budget : cc.budget;
@@ -4750,6 +4884,7 @@ function renderCard(c) {
             if (_want) meta += `<div class="cmeta-row"><span class="cmeta-k">想要</span><span class="cmeta-v" style="color:#B45309">${esc(_want)}</span></div>`;
             var _noWant = _bd ? _bd.noWant : cc.noWant;
             if (_noWant) meta += `<div class="cmeta-row"><span class="cmeta-k">不想要</span><span class="cmeta-v" style="color:#EF4444">${esc(_noWant)}</span></div>`;
+            }
             var _bSrc = cc.bSource || c.bSource || '';
             if (_bSrc) meta += `<div class="cmeta-row"><span class="cmeta-k">來源</span><span class="cmeta-v">${esc(_bSrc)}</span></div>`;
         } else if (showType==='庫存屋主') {
@@ -4967,7 +5102,7 @@ function renderCard(c) {
         }
 
         var _eid = esc(c.id), _eva = esc(c._viewAs||'');
-        return `<div class="card${c.archived?' archived':''}${cardClass}" onclick="showDetByView('${_eid}','${_eva}')">
+        return `<div class="card${buyerListCard?' buyer-list-card':''}${c.archived?' archived':''}${cardClass}" onclick="showDetByView('${_eid}','${_eva}')">
             <div class="card-main">
                 <div class="card-name-line"><div class="card-name">${esc(cardName)}${c._viewAs!=='tenant'&&cTypes.includes('成交客戶')&&c.deals&&c.deals.length?`<span class="deal-count">${c.deals.length}</span>`:''}${(showType==='房東'&&_objCount>1)?`<span style="font-size:12px;padding:1px 7px;border-radius:10px;background:#CFFAFE;color:#0E7490;font-weight:700;margin-left:4px;white-space:nowrap">${_objCount}間</span>`:''}${nameSuffix}${sameLL}</div>${c.buyerMatching?.auto===true&&!c.archived&&c._viewAs!=='tenant'?`<button class="card-auto-match" data-buyer-id="${_eid}" onclick="event.stopPropagation();BuyerMatching.open(this.dataset.buyerId)" title="查看買方配對結果">買方配對</button>`:''}${showType==='庫存屋主'?window.InventoryMarket?.cardBadge(c)||'':''}</div>
                 <div class="card-phone">${esc(cardPhone)}</div>
@@ -4995,6 +5130,8 @@ function renderCard(c) {
                 })()}
                 <div class="notes-inline${notesText?'':' empty-note'}" onclick="editNoteInline('${_eid}',this,'${esc(showType)}')" style="display:flex;gap:6px"><span style="color:var(--muted);flex-shrink:0">備註</span><div style="word-break:break-word">${notesText ? esc(notesText) : '<span style="color:#78716C;font-size:10px">點擊新增備註…</span>'}</div></div>
                 <div class="card-contact">
+                    ${buyerListCard&&!notesText?`<button class="btn-history add-note" onclick="event.stopPropagation();this.closest('.card-notes-col').querySelector('.empty-note').click()">＋備註</button>`:''}
+                    ${buyerListCard&&createdLabel?`<span>${esc(createdLabel)}</span>`:''}
                     ${dateLabel ? `<span>${esc(dateLabel)}</span>` : ''}
                     ${c.history && c.history.length ? `<button class="btn-history" onclick="event.stopPropagation();showHistory('${_eid}')">歷程</button>` : ''}
                 </div>
@@ -5007,7 +5144,7 @@ function renderCard(c) {
                         <button class="btn-ic" onclick="event.stopPropagation();openDriveFolder('${_eid}','${_eva}')" title="雲端資料夾">${getRpDriveIcon(c)}<span class="card-action-label">資料夾</span></button>
                     </div>
                 </div>
-                ${createdLabel ? `<div class="card-created-date" style="margin-top:auto;padding-top:16px">${esc(createdLabel)}</div>` : ''}
+                ${!buyerListCard && createdLabel ? `<div class="card-created-date" style="margin-top:auto;padding-top:16px">${esc(createdLabel)}</div>` : ''}
             </div>
         </div>`;
 }
@@ -9955,6 +10092,7 @@ function updateActiveFilterBar() {
     if (curFilter === '經營買方') {
         if (bfGrade) tags.push(bfGrade + '級');
         if (bfRooms.length) tags.push(bfRooms.join('、'));
+        tags.push(...buyerMoreTags());
     }
     if (curFilter === '庫存屋主' && bfSGrade) tags.push(bfSGrade + '級');
     if (!tags.length) { bar.style.display = 'none'; return; }
@@ -9964,7 +10102,7 @@ function updateActiveFilterBar() {
         '<span style="margin-left:auto;cursor:pointer;text-decoration:underline" onclick="clearAllFilters()">清除</span>';
 }
 function clearAllFilters() {
-    if (curFilter === '經營買方') { clearBfRoom(); clearBfGrade(); updateBfAllBtn(); }
+    if (curFilter === '經營買方') { buyerExtra={}; clearBfRoom(); clearBfGrade(); updateBfAllBtn(); }
     if (curFilter === '庫存屋主') { clearBfSGrade(); }
     render();
 }
