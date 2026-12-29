@@ -1,4 +1,4 @@
-var CACHE_NAME = 'crm-v20261230cards1';
+var CACHE_NAME = 'crm-v20261230cards2';
 var URLS_TO_CACHE = [
   './buyer-import-worker.js?v=20261226net1',
   './inventory-feed-scope.js?v=20261203scope1',

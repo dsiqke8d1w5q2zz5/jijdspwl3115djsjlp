@@ -977,9 +977,12 @@
 .client-list-card .empty-note:not(:has(textarea)){display:none!important}
 @media(hover:hover) and (pointer:fine) and (min-width:769px){.client-list-card:not(:hover):not(:focus-within) .add-note{opacity:0}}
 .card.client-list-card .card-bottom-right{position:static;margin:0;align-self:center}
-.card.client-list-card .card-quick-actions{display:grid;grid-template-columns:repeat(3,62px);background:none;border:none;padding:0;gap:2px}
-.card.client-list-card .card-quick-actions .btn-ic{min-height:52px;height:auto;width:100%;padding:5px 1px;gap:4px}
-.card.client-list-card .card-quick-actions .card-action-label{display:block;font-size:13px}
+.card .card-quick-actions{display:grid;grid-template-columns:repeat(3,62px);background:none;border:none;padding:0;gap:2px}
+.card .card-quick-actions .btn-ic{display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;width:62px;height:52px;min-height:52px;padding:3px 1px;gap:4px;border:1px solid transparent;border-radius:8px;background:transparent;transition:background-color .12s}
+.card .card-quick-actions svg{width:23px;height:23px;flex:none}
+.card .card-quick-actions .btn-ic:hover{background:#f1f6fb}
+.card .card-quick-actions .btn-ic:focus-visible{outline:2px solid #0284c7;outline-offset:1px}
+.card .card-quick-actions .card-action-label{display:block;font-family:inherit;font-size:13px;font-weight:400;line-height:16px;white-space:nowrap;color:#526477}
 @media(min-width:1200px){
 .card.client-list-card{display:grid;grid-template-columns:minmax(182px,17%) 1px minmax(208px,24%) 1px minmax(0,1fr) auto;align-items:center}
 .card.client-list-card :is(.card-main,.card-meta,.card-notes-col){width:auto;margin:0;line-height:1.45}
@@ -5159,8 +5162,8 @@ function renderCard(c) {
             <div class="card-bottom-right">
                 <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
                     <div class="card-quick-actions">
-                        <button class="btn-ic" onclick="event.stopPropagation();quickContactLog('${_eid}')" title="聯繫紀錄"><i class="ti ti-notebook" style="color:#8B7355"></i><span class="card-action-label">聯繫紀錄</span></button>
-                        <button class="btn-ic" onclick="event.stopPropagation();quickSchedule('${_eid}')" title="預排行程"><i class="ti ti-calendar-plus" style="color:#2563EB"></i><span class="card-action-label">預排行程</span></button>
+                        <button class="btn-ic" onclick="event.stopPropagation();quickContactLog('${_eid}')" title="聯繫紀錄">${clientActionIcon('log')}<span class="card-action-label">聯繫紀錄</span></button>
+                        <button class="btn-ic" onclick="event.stopPropagation();quickSchedule('${_eid}')" title="預排行程">${clientActionIcon('calendar')}<span class="card-action-label">預排行程</span></button>
                         <button class="btn-ic" onclick="event.stopPropagation();openDriveFolder('${_eid}','${_eva}')" title="雲端資料夾">${getRpDriveIcon(c)}<span class="card-action-label">資料夾</span></button>
                     </div>
                 </div>
@@ -9200,10 +9203,20 @@ function restoreDoneSchedule(idx) {
 
 // ── 開啟雲端資料夾 ──
 
+function clientActionIcon(kind){
+    const paths={
+        log:'M6 3h12q2 0 2 2v14q0 2-2 2H6q-2 0-2-2V5q0-2 2-2ZM9 3v18M12 8h4m-4 4h3',
+        calendar:'M12 21H5q-2 0-2-2V7q0-2 2-2h14q2 0 2 2v5M7 3v4m10-4v4M3 10h18m-6 8h6m-3-3v6',
+        folder:'M3 19V5q0-1 1-1h6l3 3h7q1 0 1 1v11q0 1-1 1H4q-1 0-1-1Z',
+        open:'M3 19V5q0-1 1-1h6l3 3h6q1 0 1 1M3 19l3-8h16l-3 9H4q-1 0-1-1Z'
+    };
+    const colors={log:'#8B7355',calendar:'#2563EB',folder:'#A8A29E',open:'#D97706'};
+    return '<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="'+colors[kind]+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[kind]+'"/></svg>';
+}
 function getRpDriveIcon(c) {
     var all = _getAllDriveProps(c);
     var hasUrl = all.some(function(a){ return a.url; });
-    return hasUrl ? '<i class="ti ti-folder-open" style="color:#D97706"></i>' : '<i class="ti ti-folder" style="color:#A8A29E"></i>';
+    return clientActionIcon(hasUrl?'open':'folder');
 }
 function buildDriveFolderName(type, prop, client, propIdx) {
     var addr = prop.rAddr || prop.addr || '未填地址';
