@@ -864,7 +864,16 @@
 #dashBirthday{container-type:inline-size}
 #dashboard #dashBirthday .dash-item{display:grid;grid-template-columns:max-content minmax(0,1fr) auto auto auto;gap:3px 6px;align-items:center;padding-block:5px}
 #dashBirthday .dash-item>button{grid-column:5;grid-row:1;justify-self:end}
+#dashBirthday .birthday-short{display:none}
 @container (max-width:355px){
+ #dashboard #dashBirthday .dash-item{column-gap:4px;padding-block:3px}
+ #dashBirthday .dash-item>span:nth-child(4){padding-inline:4px!important}
+}
+@container (max-width:313px){
+ #dashBirthday .birthday-full{display:none}
+ #dashBirthday .birthday-short{display:inline}
+}
+@container (max-width:276px){
  #dashboard #dashBirthday .dash-item{grid-template-columns:max-content minmax(0,1fr) auto}
  #dashBirthday .dash-item>button{grid-column:3;grid-row:1/3}
  #dashBirthday .dash-item>span:nth-child(3){grid-column:1;grid-row:2}
@@ -903,7 +912,7 @@
 #dashTodo .dash-todo-heading{flex-wrap:wrap;row-gap:1px!important}
 #dashTodo .dash-todo-heading>.dash-todo-memo{flex:0 1 auto;max-width:100%;min-width:0;color:#475569}
 #dashboard .dash-item .btn-ic{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:29px;min-width:29px;background:transparent;border-color:transparent;color:#63778d;font-size:19px!important;box-shadow:none}
-#dashboard #dashBirthday .btn-ic{min-width:56px}
+#dashboard #dashBirthday .btn-ic{min-width:32px;min-height:32px}
 #dashboard .dash-item .dash-done-btn{color:#158260;font-weight:600}
 #dashboard .dash-item .btn-ic:hover,#dashboard .dash-item .btn-ic[aria-expanded=true]{color:#16436c;background:#e9f1fa}
 #dashboard .dash-item .dash-done-btn:hover{color:#056643;background:#ddf5eb}
@@ -4474,7 +4483,7 @@ function renderDashboard() {
         var age = '';
         if (b.date && /^\d{4}-/.test(b.date)) { var by = parseInt(b.date.substring(0,4), 10); if (by > 1800 && by < 2200) age = (Number(b.occurrence.slice(0,4))-by)+'歲'; }
         return '<div class="dash-item" style="cursor:pointer;flex-wrap:nowrap">' +
-            '<span class="dash-item-info" style="color:'+(b.days===0?'#EF4444':'')+'">'+esc(isoToMDW(b.occurrence))+'</span>' +
+            '<span class="dash-item-info" style="color:'+(b.days===0?'#EF4444':'')+'"><span class="birthday-full">'+esc(isoToMDW(b.occurrence))+'</span><span class="birthday-short">'+esc(isoToMDW(b.occurrence).replace('月','/').replace('日 ',' '))+'</span></span>' +
             '<span class="dash-item-name" onclick="showDet(\''+esc(b.id)+'\')" title="'+esc(b.who?b.who+'（'+b.name+'）':b.name)+'" style="white-space:nowrap">'+esc(b.who||b.name)+'</span>' +
             '<span style="font-size:11px;color:#475569;white-space:nowrap;flex-shrink:0">'+esc(isoToROC(b.date))+'</span>' +
             (age ? '<span style="font-size:11px;font-weight:600;color:#5C4A32;background:#F5F0EB;padding:1px 8px;border-radius:10px;white-space:nowrap;flex-shrink:0">'+esc(age)+'</span>' : '') +
