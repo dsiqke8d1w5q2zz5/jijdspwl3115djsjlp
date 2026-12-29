@@ -954,45 +954,53 @@
 .buyer-more input[type=checkbox]{width:19px;height:19px;accent-color:#167563}
 .buyer-more small{line-height:1.6;color:#516880}
 .buyer-more button:first-child{margin-right:auto}
-.card.buyer-list-card{padding:10px 14px;gap:12px;overflow-wrap:anywhere}
-.card.buyer-list-card>div{min-width:0}
-.card.buyer-list-card :is(.card-name,.card-phone,.cmeta-v,.card-meta,.card-notes-col){white-space:normal;overflow:visible;max-height:none;overflow-wrap:anywhere}
-.buyer-list-card .buyer-brief{display:flex;flex-wrap:wrap;column-gap:9px;color:#20344d}
-.card.buyer-list-card .card-name{font-size:16px;font-weight:600}
-.card.buyer-list-card .card-phone,.card.buyer-list-card .card-meta{font-size:14px}
-.card.buyer-list-card .buyer-brief strong{font-weight:600}
-.card.buyer-list-card .buyer-price b{color:#124d82;font-size:14px;font-weight:600}
-.buyer-list-card .buyer-want{color:#984307}
-.buyer-list-card .buyer-avoid{color:#b12328}
-.buyer-list-card summary{cursor:pointer;color:#245f90;font-size:13px;padding:2px 0}
-.buyer-list-card .card-contact{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:3px;font-size:12px;color:#667788}
-.buyer-list-card .empty-note:not(:has(textarea)){display:none!important}
-@media(hover:hover) and (pointer:fine) and (min-width:769px){.buyer-list-card:not(:hover):not(:focus-within) .add-note{opacity:0}}
-.card.buyer-list-card .card-bottom-right{position:static;margin:0;align-self:center}
-.card.buyer-list-card .card-quick-actions{display:grid;grid-template-columns:repeat(3,62px);background:none;border:none;padding:0;gap:2px}
-.card.buyer-list-card .card-quick-actions .btn-ic{min-height:52px;height:auto;width:100%;padding:5px 1px;gap:4px}
-.card.buyer-list-card .card-quick-actions .card-action-label{display:block;font-size:13px}
+.client-list-card .card-meta:empty,.client-list-card .card-divider:has(+.card-meta:empty){display:none}
+@media(min-width:1200px){.card.client-list-card .card-meta:empty+.card-divider+.card-notes-col{grid-column:3/6}}
+@media(min-width:900px) and (max-width:1199px){.card.client-list-card .card-meta:empty+.card-divider+.card-notes-col{grid-column:2/3}}
+#sellerFilter.on button.bf-chip{width:auto;min-width:48px;padding:0 10px}
+#sellerFilter.on>div{max-width:100%;flex-wrap:wrap}
+.card.client-list-card .cmeta-row{font-size:14px;line-height:1.45;margin:0;overflow:visible}
+.card.client-list-card .cmeta-v{min-width:0;font-weight:600;overflow-wrap:anywhere;white-space:normal}
+.card.client-list-card .cmeta-v.list-amount{color:#124d82}
+.card.client-list-card{padding:10px 14px;gap:12px;overflow-wrap:anywhere}
+.card.client-list-card>div{min-width:0}
+.card.client-list-card :is(.card-name,.card-phone,.cmeta-v,.card-meta,.card-notes-col){white-space:normal;overflow:visible;max-height:none;overflow-wrap:anywhere}
+.client-list-card .buyer-brief{display:flex;flex-wrap:wrap;column-gap:9px;color:#20344d}
+.card.client-list-card .card-name{font-size:16px;font-weight:600}
+.card.client-list-card .card-phone,.card.client-list-card .card-meta{font-size:14px}
+.card.client-list-card .buyer-brief strong{font-weight:600}
+.card.client-list-card .buyer-price b{color:#124d82;font-size:14px;font-weight:600}
+.client-list-card .buyer-want{color:#984307}
+.client-list-card .buyer-avoid{color:#b12328}
+.client-list-card summary{cursor:pointer;color:#245f90;font-size:13px;padding:2px 0}
+.client-list-card .card-contact{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:3px;font-size:12px;color:#667788}
+.client-list-card .empty-note:not(:has(textarea)){display:none!important}
+@media(hover:hover) and (pointer:fine) and (min-width:769px){.client-list-card:not(:hover):not(:focus-within) .add-note{opacity:0}}
+.card.client-list-card .card-bottom-right{position:static;margin:0;align-self:center}
+.card.client-list-card .card-quick-actions{display:grid;grid-template-columns:repeat(3,62px);background:none;border:none;padding:0;gap:2px}
+.card.client-list-card .card-quick-actions .btn-ic{min-height:52px;height:auto;width:100%;padding:5px 1px;gap:4px}
+.card.client-list-card .card-quick-actions .card-action-label{display:block;font-size:13px}
 @media(min-width:1200px){
-.card.buyer-list-card{display:grid;grid-template-columns:minmax(182px,17%) 1px minmax(208px,24%) 1px minmax(0,1fr) auto;align-items:center}
-.card.buyer-list-card :is(.card-main,.card-meta,.card-notes-col){width:auto;margin:0;line-height:1.45}
-.card.buyer-list-card .card-divider{display:block;height:65%;width:1px}
+.card.client-list-card{display:grid;grid-template-columns:minmax(182px,17%) 1px minmax(208px,24%) 1px minmax(0,1fr) auto;align-items:center}
+.card.client-list-card :is(.card-main,.card-meta,.card-notes-col){width:auto;margin:0;line-height:1.45}
+.card.client-list-card .card-divider{display:block;height:65%;width:1px}
 }
 @media(max-width:1199px){
-.card.buyer-list-card{display:grid;grid-template-columns:2fr 3fr;gap:9px}
-.card.buyer-list-card .card-divider{display:none}
-.card.buyer-list-card :is(.card-main,.card-meta,.card-notes-col,.card-bottom-right){width:auto;margin:0;padding:0}
-.card.buyer-list-card .card-notes-col{grid-column:1/-1}
-.card.buyer-list-card .card-bottom-right{grid-column:1/-1;justify-self:end}
+.card.client-list-card{display:grid;grid-template-columns:2fr 3fr;gap:9px}
+.card.client-list-card .card-divider{display:none}
+.card.client-list-card :is(.card-main,.card-meta,.card-notes-col,.card-bottom-right){width:auto;margin:0;padding:0}
+.card.client-list-card .card-notes-col{grid-column:1/-1}
+.card.client-list-card .card-bottom-right{grid-column:1/-1;justify-self:end}
 }
 @media(min-width:900px) and (max-width:1199px){
-.card.buyer-list-card{grid-template-columns:minmax(190px,27%) minmax(0,1fr) auto}
-.card.buyer-list-card .card-meta{grid-column:2/-1}
-.card.buyer-list-card .card-notes-col{grid-column:1/3}
-.card.buyer-list-card .card-bottom-right{grid-column:3}
+.card.client-list-card{grid-template-columns:minmax(190px,27%) minmax(0,1fr) auto}
+.card.client-list-card .card-meta{grid-column:2/-1}
+.card.client-list-card .card-notes-col{grid-column:1/3}
+.card.client-list-card .card-bottom-right{grid-column:3}
 }
 @media(max-width:650px){
-.card.buyer-list-card{grid-template-columns:100%;padding:10px}
-.card.buyer-list-card .card-bottom-right{justify-self:center}
+.card.client-list-card{grid-template-columns:100%;padding:10px}
+.card.client-list-card .card-bottom-right{justify-self:center}
 #buyerFilter.on button.bf-chip,#buyerExtraBtn{padding:0 8px;min-width:42px}
 }
 </style>
@@ -4825,6 +4833,8 @@ function renderCard(c) {
         }).join('');
         const statusTag = !cTypes.includes('經營買方') && c.status ? `<span class="tag s-${esc(c.status)}">${esc(c.status)}</span>` : '';
         const notesText = (getTypeNote(c, showType) || (curFilter==='all' ? getAllNotes(c) : getTypeNote(c, curFilter)) || '').trim();
+        const cardPrice=v=>esc(String(v).replace(/^(\d+)(?=(?:\.\d+)?\s*萬?$)/,n=>n.replace(/\B(?=(\d{3})+(?!\d))/g,',')));
+        const clientListCard=['經營買方','庫存屋主','租客','房東','成交客戶','商機募集'].includes(curFilter);
         const buyerListCard=curFilter==='經營買方'&&showType==='經營買方';
         const _tabLC = getTabLastContact(c, curFilter);
         const dateLabel = _tabLC ? relTime(_tabLC) : '';
@@ -4959,7 +4969,7 @@ function renderCard(c) {
                 }
             }
             if (_sPrice) {
-                let priceDisp = esc(_sPrice) + (_sPrice&&!_sPrice.includes('萬')?'萬':'');
+                let priceDisp = cardPrice(_sPrice) + (_sPrice&&!String(_sPrice).includes('萬')?'萬':'');
                 if (priceNum && bldgSz) {
                     const unitPrice = ((priceNum - pkPriceNum) / bldgSz).toFixed(2);
                     priceDisp += ` <span style="color:#6366F1;font-weight:600">@${unitPrice}萬</span>`;
@@ -4967,7 +4977,7 @@ function renderCard(c) {
                 if (_pk && _pk !== '無車位') {
                     priceDisp += ` <span style="color:#475569">含${esc(_pk)}${_pkPrice ? ' ' + esc(_pkPrice) + (_pkPrice.includes('萬')?'':'萬') : ''}</span>`;
                 }
-                meta += `<div class="cmeta-row"><span class="cmeta-k">開價</span><span class="cmeta-v">${priceDisp}</span></div>`;
+                meta += `<div class="cmeta-row"><span class="cmeta-k">開價</span><span class="cmeta-v list-amount">${priceDisp}</span></div>`;
             }
             var mgmtTotal = (parseFloat(cc.sMgmtBuilding||sp0.mgmtBuilding)||0)+(parseFloat(cc.sMgmtCar||sp0.mgmtCar)||0)+(parseFloat(cc.sMgmtMoto||sp0.mgmtMoto)||0)+(parseFloat(cc.sMgmtOther||sp0.mgmtOther)||0);
             var _mgmtPeriod = cc.sMgmtPeriod || sp0.mgmtPeriod || '';
@@ -5006,7 +5016,7 @@ function renderCard(c) {
                 } else if (_rp0.rMgmtType === '不含管') {
                     _rentDisp += ' <span style="color:#475569">不含管' + (_rMgmt ? ' ' + _rMgmt.toLocaleString() + ' 元' : '') + '</span>';
                 }
-                meta += `<div class="cmeta-row"><span class="cmeta-k">租金</span><span class="cmeta-v">${_rentDisp}</span></div>`;
+                meta += `<div class="cmeta-row"><span class="cmeta-k">租金</span><span class="cmeta-v list-amount">${_rentDisp}</span></div>`;
             }
             if (c.linkedTenantIds && c.linkedTenantIds.length) {
                 var _ttNames = c.linkedTenantIds.map(function(tid){ var _t=dbById(tid); return (_t&&!_t._deleted)?(_t.ttName||_t.name||''):''; }).filter(Boolean);
@@ -5033,7 +5043,7 @@ function renderCard(c) {
                         } else if (_ttMgmtType === '不含管') {
                             _ttRentDisp += ' <span style="color:#475569">不含管' + (_ttMgmt ? ' ' + _ttMgmt.toLocaleString() + ' 元' : '') + '</span>';
                         }
-                        meta += `<div class="cmeta-row"><span class="cmeta-k">租金</span><span class="cmeta-v">${_ttRentDisp}</span></div>`;
+                        meta += `<div class="cmeta-row"><span class="cmeta-k">租金</span><span class="cmeta-v list-amount">${_ttRentDisp}</span></div>`;
                     }
                 }
             }
@@ -5049,7 +5059,7 @@ function renderCard(c) {
                 var rMgmtSum = (parseFloat(c.rMgmtBuilding)||0)+(parseFloat(c.rMgmtCar)||0)+(parseFloat(c.rMgmtMoto)||0)+(parseFloat(c.rMgmtOther)||0);
                 if (!rMgmtSum && c.rMgmtFee) rMgmtSum = parseFloat(c.rMgmtFee)||0;
                 if (c.rMgmtType || rMgmtSum) rentDisp += ` <span style="color:#475569">${esc(c.rMgmtType||'')}${rMgmtSum?' '+rMgmtSum.toLocaleString()+' 元':''}</span>`;
-                meta += `<div class="cmeta-row"><span class="cmeta-k">租金</span><span class="cmeta-v">${rentDisp}</span></div>`;
+                meta += `<div class="cmeta-row"><span class="cmeta-k">租金</span><span class="cmeta-v list-amount">${rentDisp}</span></div>`;
             }
             if (c.renewals && c.renewals.length) {
                 meta += `<div class="cmeta-row"><span class="cmeta-k">續約</span><span class="cmeta-v" style="color:#065F46">已續約 ${c.renewals.length} 次</span></div>`;
@@ -5063,7 +5073,7 @@ function renderCard(c) {
                 if (d.date) meta += `<div class="cmeta-row"><span class="cmeta-k">日期</span><span class="cmeta-v">${esc(isoToROC(d.date))}</span></div>`;
                 if (d.community) meta += `<div class="cmeta-row"><span class="cmeta-k">社區</span><span class="cmeta-v">${esc(d.community)}</span></div>`;
                 if (d.addr) meta += `<div class="cmeta-row"><span class="cmeta-k">地址</span><span class="cmeta-v full">${esc(d.addr)}</span></div>`;
-                if (d.price) meta += `<div class="cmeta-row"><span class="cmeta-k">價格</span><span class="cmeta-v">${esc(d.price)}${d.price.includes('萬')?'':'萬'}</span></div>`;
+                if (d.price) meta += `<div class="cmeta-row"><span class="cmeta-k">價格</span><span class="cmeta-v list-amount">${cardPrice(d.price)}${String(d.price).includes('萬')?'':'萬'}</span></div>`;
             }
         } else if (showType==='商機募集') {
             if (cc.dAddrs && cc.dAddrs.length) {
@@ -5112,7 +5122,7 @@ function renderCard(c) {
         }
 
         var _eid = esc(c.id), _eva = esc(c._viewAs||'');
-        return `<div class="card${buyerListCard?' buyer-list-card':''}${c.archived?' archived':''}${cardClass}" onclick="showDetByView('${_eid}','${_eva}')">
+        return `<div class="card${clientListCard?' client-list-card':''}${buyerListCard?' buyer-list-card':''}${c.archived?' archived':''}${cardClass}" onclick="showDetByView('${_eid}','${_eva}')">
             <div class="card-main">
                 <div class="card-name-line"><div class="card-name">${esc(cardName)}${c._viewAs!=='tenant'&&cTypes.includes('成交客戶')&&c.deals&&c.deals.length?`<span class="deal-count">${c.deals.length}</span>`:''}${(showType==='房東'&&_objCount>1)?`<span style="font-size:12px;padding:1px 7px;border-radius:10px;background:#CFFAFE;color:#0E7490;font-weight:700;margin-left:4px;white-space:nowrap">${_objCount}間</span>`:''}${nameSuffix}${sameLL}</div>${c.buyerMatching?.auto===true&&!c.archived&&c._viewAs!=='tenant'?`<button class="card-auto-match" data-buyer-id="${_eid}" onclick="event.stopPropagation();BuyerMatching.open(this.dataset.buyerId)" title="查看買方配對結果">買方配對</button>`:''}${showType==='庫存屋主'?window.InventoryMarket?.cardBadge(c)||'':''}</div>
                 <div class="card-phone">${esc(cardPhone)}</div>
@@ -5124,7 +5134,7 @@ function renderCard(c) {
                     ${archivedTag}
                 </div>
             </div>
-            ${meta ? `<div class="card-divider"></div><div class="card-meta">${meta}</div>` : ''}
+            ${(meta||clientListCard) ? `<div class="card-divider"></div><div class="card-meta">${meta}</div>` : ''}
             <div class="card-divider"></div>
             <div class="card-notes-col" onclick="event.stopPropagation()">
                 ${_schedHtml}
@@ -5140,8 +5150,8 @@ function renderCard(c) {
                 })()}
                 <div class="notes-inline${notesText?'':' empty-note'}" onclick="editNoteInline('${_eid}',this,'${esc(showType)}')" style="display:flex;gap:6px"><span style="color:var(--muted);flex-shrink:0">備註</span><div style="word-break:break-word">${notesText ? esc(notesText) : '<span style="color:#78716C;font-size:10px">點擊新增備註…</span>'}</div></div>
                 <div class="card-contact">
-                    ${buyerListCard&&!notesText?`<button class="btn-history add-note" onclick="event.stopPropagation();this.closest('.card-notes-col').querySelector('.empty-note').click()">＋備註</button>`:''}
-                    ${buyerListCard&&createdLabel?`<span>${esc(createdLabel)}</span>`:''}
+                    ${clientListCard&&!notesText?`<button class="btn-history add-note" onclick="event.stopPropagation();this.closest('.card-notes-col').querySelector('.empty-note').click()">＋備註</button>`:''}
+                    ${clientListCard&&createdLabel?`<span>${esc(createdLabel)}</span>`:''}
                     ${dateLabel ? `<span>${esc(dateLabel)}</span>` : ''}
                     ${c.history && c.history.length ? `<button class="btn-history" onclick="event.stopPropagation();showHistory('${_eid}')">歷程</button>` : ''}
                 </div>
@@ -5154,7 +5164,7 @@ function renderCard(c) {
                         <button class="btn-ic" onclick="event.stopPropagation();openDriveFolder('${_eid}','${_eva}')" title="雲端資料夾">${getRpDriveIcon(c)}<span class="card-action-label">資料夾</span></button>
                     </div>
                 </div>
-                ${!buyerListCard && createdLabel ? `<div class="card-created-date" style="margin-top:auto;padding-top:16px">${esc(createdLabel)}</div>` : ''}
+                ${!clientListCard && createdLabel ? `<div class="card-created-date" style="margin-top:auto;padding-top:16px">${esc(createdLabel)}</div>` : ''}
             </div>
         </div>`;
 }
