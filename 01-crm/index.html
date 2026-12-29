@@ -370,7 +370,7 @@
         .dash-card:hover { box-shadow: 0 8px 24px rgba(28,25,23,0.1); border-color: #D6D3D1; transform: translateY(-2px); }
         .dash-card .dash-num { font-size: 28px; font-weight: 800; margin-bottom: 4px; }
         .dash-card .dash-label { font-size: 13px; color: var(--muted); font-weight: 600; }
-        .dash-sections { display: grid; grid-template-columns: minmax(0,37fr) minmax(0,33fr) minmax(0,30fr); grid-template-rows: 203px 203px 203px; gap: 10px; margin-top: 34px; grid-template-areas: "sched todo seller" "sched todo rental" "sched todo bday"; }
+        .dash-sections { display: grid; grid-template-columns: minmax(0,40fr) minmax(0,35fr) minmax(0,25fr); grid-template-rows: 203px 203px 203px; gap: 10px; margin-top: 34px; grid-template-areas: "sched todo seller" "sched todo rental" "sched todo bday"; }
         .dash-section { background: #FFFFFF; border-radius: 10px; padding: 12px; border: 1px solid #cbd7e4; box-shadow: 0 2px 7px rgba(25,53,85,.065); min-height: 240px; transition: all 0.2s; }
         .dash-section:hover { box-shadow: 0 3px 10px rgba(25,53,85,.10); }
         .dash-section.dash-schedule { grid-area: sched; background: #FFFFFF; align-self: start; height: 630px; display: flex; flex-direction: column; }
@@ -893,6 +893,35 @@
  .header .btn-add:hover,.header .header-bulk>button:hover,.header .header-tools .header-btn:hover{background:#eaf4ff}
  .header .search-wrap{flex-grow:1;min-width:155px}
 }
+#dashTodo .todo-group{padding:0}
+#dashTodo .todo-group button{display:flex;align-items:center;gap:7px;min-height:34px;width:100%;padding:4px 7px;font:inherit;color:inherit;background:transparent;border:0;cursor:pointer}
+#dashTodo .todo-group button::before{content:'';width:6px;height:6px;border-right:2px solid;border-bottom:2px solid;transform:rotate(-45deg);margin-right:3px}
+#dashTodo .todo-group button[aria-expanded=true]::before{transform:translateY(-2px) rotate(45deg)}
+#dashTodo .todo-group button:hover{background:#163a570a}
+#dashTodo .dash-todo-item[data-compact-actions]{padding-block:4px}
+#dashTodo .todo-star{top:4px}
+#dashTodo .dash-todo-heading{flex-wrap:wrap;row-gap:1px!important}
+#dashTodo .dash-todo-heading>.dash-todo-memo{flex:0 1 auto;max-width:100%;min-width:0;color:#475569}
+#dashboard .dash-item .btn-ic{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:29px;min-width:29px;background:transparent;border-color:transparent;color:#63778d;font-size:19px!important;box-shadow:none}
+#dashboard #dashBirthday .btn-ic{min-width:56px}
+#dashboard .dash-item .dash-done-btn{color:#158260;font-weight:600}
+#dashboard .dash-item .btn-ic:hover,#dashboard .dash-item .btn-ic[aria-expanded=true]{color:#16436c;background:#e9f1fa}
+#dashboard .dash-item .dash-done-btn:hover{color:#056643;background:#ddf5eb}
+#dashboard .dash-item .btn-ic:focus-visible,#dashTodo .todo-group button:focus-visible{outline:2px solid #2372ac;outline-offset:-2px}
+#dashboard .dash-contract-group .dash-item{grid-template-columns:fit-content(45%) minmax(0,1fr) auto}
+#dashboard .dash-contract-group .dash-item-info{white-space:normal;overflow-wrap:anywhere}
+@media(min-width:769px) and (max-width:1120px){
+ #dashboard .dash-contract-group .dash-item{grid-template-columns:minmax(0,1fr) auto;gap:1px 4px}
+ #dashboard .dash-contract-group .dash-item-name{grid-column:1}
+ #dashboard .dash-contract-group .dash-done-btn{grid-column:2;grid-row:1/3}
+}
+@media(min-width:769px) and (max-width:960px){
+ #dashboard,#dashboard>.dash-sections{height:auto}
+ #dashboard>.dash-sections{grid-template-columns:minmax(0,40fr) minmax(0,35fr);grid-template-areas:"sched todo" "alerts alerts";grid-template-rows:clamp(450px,68vh,630px) auto}
+ #dashboard .dash-reminders{grid-area:alerts;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;overflow:visible}
+ #dashboard .dash-reminders .dash-section{grid-area:auto;align-self:start}
+}
+#dashboard .dash-reminders [data-total]{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -4268,7 +4297,7 @@ function renderDashboard() {
                     '<span style="overflow-wrap:anywhere;">' +esc(c.name)+'<span style="font-weight:400;color:#475569;font-size:14px"> ·</span></span>'+
                     '<span style="font-weight:400;color:#475569;font-size:14px;margin-left:4px;overflow-wrap:anywhere;line-height:1.4">'+esc(infoFn(c)).replace(/([0-9０-９]{1,6}(?:巷|弄|號|樓))/g,'<span style="white-space:nowrap">$1</span>')+'</span>'+
                 '</span>' +
-                '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();_dismissAlert(\''+esc(dk)+'\',\'確定已處理「'+esc(c.name)+'」的到期提醒？\\n（續約後會重新出現）\')" title="已處理" style="font-size:13px;padding:2px 4px;flex-shrink:0"><span aria-hidden="true" style="color:#059669;font-weight:700">✓</span><span class="dash-done-txt"> 完成</span></button></div>';
+                '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();_dismissAlert(\''+esc(dk)+'\',\'確定已處理「'+esc(c.name)+'」的到期提醒？\\n（續約後會重新出現）\')" aria-label="已處理" title="已處理" style="font-size:13px;padding:2px 4px;flex-shrink:0"><span aria-hidden="true">✓</span></button></div>';
         }).join('') : '<div class="dash-empty">'+emptyMsg+'</div>';
     }
     // 庫存合約即將到期（15天內）— 多物件逐筆提醒；僅舊資料使用主欄位
@@ -4376,8 +4405,8 @@ function renderDashboard() {
             ? '<button class="btn-ic" onclick="event.stopPropagation();editPersonalSchedule(\''+esc(s.psId||'')+'\')" title="編輯" style="font-size:13px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button>'
             : '<button class="btn-ic" onclick="event.stopPropagation();editDashSchedule(\''+esc(s.id)+'\',\''+esc(s.date)+'\',\''+esc(s.time)+'\',\''+esc(s.scheduleId||'')+'\',this)" title="編輯" style="font-size:13px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
         var doneBtn = s.personal
-            ? '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completePersonalSchedule(\''+esc(s.psId||'')+'\')" title="完成" style="font-size:13px;padding:2px 4px"><i class="ti ti-circle-check" style="color:#059669"></i><span class="dash-done-txt"> 完成</span></button>'
-            : '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completeSchedule(\''+esc(s.id)+'\',\''+esc(s.date)+'\',\''+esc(s.time)+'\',\''+esc(s.scheduleId||'')+'\')" title="完成" style="font-size:13px;padding:2px 4px"><i class="ti ti-circle-check" style="color:#059669"></i><span class="dash-done-txt"> 完成</span></button>';
+            ? '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completePersonalSchedule(\''+esc(s.psId||'')+'\')" title="完成" style="font-size:13px;padding:2px 4px"><span aria-hidden="true">✓</span></button>'
+            : '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completeSchedule(\''+esc(s.id)+'\',\''+esc(s.date)+'\',\''+esc(s.time)+'\',\''+esc(s.scheduleId||'')+'\')" title="完成" style="font-size:13px;padding:2px 4px"><span aria-hidden="true">✓</span></button>';
         var recurIcon = s.recurrence ? '<span title="'+esc(recurLabel(s.recurrence))+'" style="color:#0E7490;font-size:12px;font-weight:600;margin-left:4px"><i class="ti ti-repeat" style="font-size:13px"></i> '+esc(recurLabel(s.recurrence))+'</span>' : '';
         var memoHtml = !s.personal && (s.memo||recurIcon) ? '<div class="dash-sched-memo">'+esc(s.memo)+recurIcon+'</div>' : '';
         var dateColor = s.expired ? '#DC2626' : '#1C1917';
@@ -4449,7 +4478,7 @@ function renderDashboard() {
             '<span class="dash-item-name" onclick="showDet(\''+esc(b.id)+'\')" title="'+esc(b.who?b.who+'（'+b.name+'）':b.name)+'" style="white-space:nowrap">'+esc(b.who||b.name)+'</span>' +
             '<span style="font-size:11px;color:#475569;white-space:nowrap;flex-shrink:0">'+esc(isoToROC(b.date))+'</span>' +
             (age ? '<span style="font-size:11px;font-weight:600;color:#5C4A32;background:#F5F0EB;padding:1px 8px;border-radius:10px;white-space:nowrap;flex-shrink:0">'+esc(age)+'</span>' : '') +
-            '<button class="btn-ic" onclick="event.stopPropagation();_dismissAlert(\''+esc(b.dismissKey)+'\',\'確定已祝福「'+esc(b.who||b.name)+'」？\')" title="已祝福" style="font-size:13px;padding:2px 4px;flex-shrink:0"><i class="ti ti-circle-check" style="color:#059669"></i> 完成</button></div>';
+            '<button class="btn-ic dash-done-btn" aria-label="已祝福" onclick="event.stopPropagation();_dismissAlert(\''+esc(b.dismissKey)+'\',\'確定已祝福「'+esc(b.who||b.name)+'」？\')" title="已祝福" style="font-size:13px;padding:2px 4px;flex-shrink:0"><span aria-hidden="true">✓</span></button></div>';
     }).join('') : '<div class="dash-empty">近7天內沒有客戶生日</div>';
 
     // 待辦事項
@@ -8240,8 +8269,19 @@ function toggleTodoStar(button) {
     renderTodoGroups(_getAllTodos());
     requestAnimationFrame(function(){
         var target = document.querySelector('#dashTodo [data-todo-id="'+CSS.escape(id)+'"]');
-        if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});}
+        if(target){
+            var folded=target.closest('[hidden]');
+            if(folded)target=folded.previousElementSibling.querySelector('button');
+            target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});}
     });
+}
+function toggleTodoGroup(button) {
+    var id = button.getAttribute('aria-controls');
+    var panel = document.getElementById(id);
+    panel.hidden = !panel.hidden;
+    button.setAttribute('aria-expanded',String(!panel.hidden));
+    try { localStorage.setItem('crm.dashboard.fold.'+id,String(panel.hidden)); }
+    catch { showToast('目前無法記住收合狀態','warn'); }
 }
 function renderTodoGroups(list) {
     function rowHtml(t) {
@@ -8251,22 +8291,22 @@ function renderTodoGroups(list) {
         var editBtn = '<button class="btn-ic" onclick="event.stopPropagation();editTodo(\''+esc(t.id)+'\')" title="編輯" style="font-size:13px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
         var delBtn = '<button class="btn-ic" onclick="event.stopPropagation();deleteTodo(\''+esc(t.id)+'\')" title="刪除" style="font-size:13px;padding:2px 4px"><i class="ti ti-trash" style="color:#DC2626"></i></button>';
         var toSchedBtn = '<button class="btn-ic" onclick="event.stopPropagation();todoToSchedule(\''+esc(t.id)+'\')" title="轉行程" aria-label="轉行程" style="font-size:13px;padding:2px 4px"><span aria-hidden="true" style="color:#2563EB;font-size:20px;line-height:1">⇄</span></button>';
-        var doneBtn = '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completeTodo(\''+esc(t.id)+'\')" title="完成" style="font-size:13px;padding:2px 4px"><i class="ti ti-circle-check" style="color:#059669"></i><span class="dash-done-txt"> 完成</span></button>';
+        var doneBtn = '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completeTodo(\''+esc(t.id)+'\')" title="完成" style="font-size:13px;padding:2px 4px"><span aria-hidden="true">✓</span></button>';
         return '<div class="dash-item dash-clickedit dash-todo-item" style="flex-direction:column;align-items:stretch;gap:2px" onclick="editTodo(\''+esc(t.id)+'\')">' +
             '<div class="dash-todo-heading" style="display:flex;align-items:center;gap:8px;width:100%">' +
                 '<button type="button" class="todo-star" data-todo-id="'+esc(t.id)+'" aria-pressed="'+t.important+'" aria-label="重要待辦 '+esc(t.clientName)+'" title="'+(t.important?'取消重要':'標為重要')+'" onclick="event.stopPropagation();toggleTodoStar(this)">'+(t.important?'★':'☆')+'</button>' +
                 nameHtml + schedulePropertyBadge(t.propertyRef,t.schedType) +
-                '<span style="display:flex;gap:2px;flex-shrink:0;margin-left:auto">' + editBtn + delBtn + '</span>' +
-            '</div>' +
-            '<div style="display:flex;align-items:flex-start;gap:6px">' +
-                '<div class="dash-todo-memo" style="flex:1;min-width:0;color:#475569">'+esc(t.memo||'')+'</div>' +
-                '<span style="display:flex;gap:2px;flex-shrink:0">' + toSchedBtn + doneBtn + '</span>' +
+                '<div class="dash-todo-memo">'+esc(t.memo||'')+'</div>' +
+                '<span style="display:flex;gap:2px;flex-shrink:0;margin-left:auto">' + editBtn + delBtn + toSchedBtn + doneBtn + '</span>' +
             '</div>' +
         '</div>';
     }
     function group(title,items,cls) {
         if (!items.length) return '';
-        return '<h3 class="todo-group '+cls+'">'+title+'（'+items.length+'）</h3>'+items.map(rowHtml).join('');
+        var id=cls?'todoImportant':'todoNormal',folded=false;
+        try { folded=localStorage.getItem('crm.dashboard.fold.'+id)==='true'; } catch {}
+        return '<h3 class="todo-group '+cls+'"><button type="button" aria-expanded="'+(!folded)+'" aria-controls="'+id+'" onclick="toggleTodoGroup(this)">'+title+'（'+items.length+'）</button></h3>'+
+            '<div id="'+id+'"'+(folded?' hidden':'')+'>'+items.map(rowHtml).join('')+'</div>';
     }
     document.getElementById('dashTodo').innerHTML = list.length
         ? group('重要',list.filter(t=>t.important),'todo-priority')+group('一般',list.filter(t=>!t.important),'')
