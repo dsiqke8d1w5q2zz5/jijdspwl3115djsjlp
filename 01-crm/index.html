@@ -2361,12 +2361,12 @@ try { CRMCustomerStorage.set(JSON.stringify(DB)); } catch(e) { console.error('lo
 function migrateAfterRestore() {
     // 清除舊遷移結果
     DB = DB.filter(function(c){ return !(c.id && (c.id.indexOf('ll_')===0 || c.id.indexOf('tt_')===0 || c.id.indexOf('ll2_')===0 || c.id.indexOf('tt2_')===0)); });
-    _doMigrateRental();
+    _doMigrateRental(true);
     _cleanupRentalTags();
 }
-function _doMigrateRental() {
+function _doMigrateRental(deferWrite) {
     var rentalRecords = DB.filter(function(c) { return !c._deleted && c.types && c.types.includes('租案管理'); });
-    if (!rentalRecords.length) { localStorage.setItem('migrated_six_types_v3', '1'); return; }
+    if (!rentalRecords.length) { if(!deferWrite)localStorage.setItem('migrated_six_types_v3', '1'); return; }
     var newRecords = [];
     var idsToRemove = {};
     rentalRecords.forEach(function(c) {
@@ -2456,6 +2456,7 @@ function _doMigrateRental() {
     });
     DB = DB.filter(function(c) { return !idsToRemove[c.id]; });
     newRecords.forEach(function(r) { DB.push(r); });
+    if(deferWrite)return;
     try { CRMCustomerStorage.set(JSON.stringify(DB)); } catch(e) { console.error('localStorage寫入失敗', e); }
     localStorage.setItem('migrated_six_types_v3', '1');
 }
@@ -2764,6 +2765,13 @@ function _safeSetItem(key, value) {
         return false;
     }
 }
+// 只在寫入成功後關閉編輯視窗。失敗時捨棄未提交的異動，避免下次同步夾帶。
+function commitCustomerAction(immediate=false) {
+    if(immediate ? persistAndSyncNow() : persist())return true;
+    DB=JSON.parse(_lastSyncJSON);
+    showToast('本機儲存失敗，請檢查儲存空間或瀏覽器權限後重試','error',9000);
+    return false;
+}
 function persist() {
     _stampUpdatedAt();
     var newJSON = JSON.stringify(DB);
@@ -2790,11 +2798,13 @@ function persistAndSyncNow() {
     return true;
 }
 function persistPerf() {
+    if(!_safeSetItem('perfRecords',JSON.stringify(_perfRecords))){showToast('業績儲存失敗，請檢查空間及權限後重試','error');return false;}
     _crmMarkMetadataPending('perfRecords');
     _perfLoaded = true;
-    try { localStorage.setItem('perfRecords', JSON.stringify(_perfRecords)); } catch(e) { console.error('localStorage寫入失敗', e); }
+
     if (_syncTimer) clearTimeout(_syncTimer);
     _syncTimer = setTimeout(autoSync, 3000);
+    return true;
 }
 function _crmMarkPending() { try { localStorage.setItem('crm_pendingSync', '1'); } catch(e) {} }
 // Keep each locally edited metadata collection until that exact upload is verified.
@@ -3346,8 +3356,8 @@ function confirmArchive(reason) {
     c.archivedAt = new Date().toISOString();
     if (!c.history) c.history = [];
     c.history.push({ type: 'archive', time: new Date().toISOString(), reason: reason });
-    closeArchModal();
-    persist(); render();
+
+    if(!commitCustomerAction())return false; closeArchModal(); render();
 }
 function closeArchModal() {
     document.getElementById('archModal').style.display = 'none';
@@ -3361,7 +3371,7 @@ function unarchiveClient(id) {
     c.archivedAt = '';
     if (!c.history) c.history = [];
     c.history.push({ type: 'unarchive', time: new Date().toISOString() });
-    persist(); render();
+    if(!commitCustomerAction())return false; render();
 }
 const listViewMemory = new Map();
 function saveListView() {
@@ -3705,7 +3715,7 @@ function deleteCheckedHistory() {
     checks.forEach(function(cb){ idxs.push(parseInt(cb.getAttribute('data-hist-idx'))); });
     idxs.sort(function(a,b){ return b-a; });
     idxs.forEach(function(idx){ c.history.splice(idx, 1); });
-    persist();
+    if(!commitCustomerAction())return false;
     if (c.history.length) {
         showHistory(_historyClientId);
     } else {
@@ -5342,7 +5352,12 @@ function editNoteInline(id, el, noteType) {
             c.typeNotes[key] = val;
             if (!val) c.notes = '';
             c.notes = getAllNotes(c);
-            persist();
+            if(!commitCustomerAction()){
+                _saved=false;
+                ta.addEventListener('blur',save);
+                ta.focus();
+                return;
+            }
         }
         render();
     }
@@ -6545,7 +6560,7 @@ function showSpFieldHistory(btn, field) {
                 if (blockIdx >= 0 && c.sProperties[blockIdx]) {
                     var dbKey = field === 'price' ? 'spPriceHistory' : 'spFloorPriceHistory';
                     c.sProperties[blockIdx][dbKey] = block[histKey].slice();
-                    persist();
+                    if(!commitCustomerAction())return false;
                 }
             }
         }
@@ -6596,7 +6611,7 @@ function showSpRenewalHistory(btn) {
                 var blockIdx = Array.prototype.indexOf.call(document.querySelectorAll('#sPropertyList .person-block'), block);
                 if (blockIdx >= 0 && c.sProperties[blockIdx]) {
                     c.sProperties[blockIdx].spRenewals = block._spRenewals.slice();
-                    persist();
+                    if(!commitCustomerAction())return false;
                 }
             }
         }
@@ -6657,7 +6672,7 @@ function showPriceHistory(field) {
         idxs.forEach(function(idx){ _priceHistories[field].splice(idx, 1); });
         if (editId) {
             var c = DB.find(function(x){ return x.id === editId; });
-            if (c) { c[field+'History'] = _priceHistories[field].slice(); persist(); }
+            if (c) { c[field+'History'] = _priceHistories[field].slice(); if(!commitCustomerAction())return false; }
         }
         var btnMap = { sPrice:'btnPriceHist', sFloorPrice:'btnFloorHist', sServiceFee:'btnFeeHist' };
         if (!_priceHistories[field].length) {
@@ -6934,7 +6949,7 @@ function showRenewalHistory() {
             if (c && c.sRenewals) {
                 dbIdxs.sort(function(a,b){ return b-a; });
                 dbIdxs.forEach(function(idx){ c.sRenewals.splice(idx, 1); });
-                persist();
+                if(!commitCustomerAction())return false;
             }
         }
         renderSRenewals();
@@ -8250,6 +8265,8 @@ function quickSchedule(clientId, prefillDate, prefillTime, prefillMemo, prefillT
         var time = box.querySelector('[data-quick-field=\"qs-time\"]').value;
         var memo = box.querySelector('[data-quick-field=\"qs-memo\"]').value.trim();
         if (!date) { showToast('請選擇日期', 'warn'); return; }
+        c=DB.find(x=>x.id===clientId&&!x._deleted);
+        if(!c)return showToast('客戶已移除','warn');
         if (!c.schedules) c.schedules = [];
         var _qsTypeEl = box.querySelector('[data-quick-field=\"qs-type\"]'); var _qsType = _qsTypeEl ? _qsTypeEl.value : '';
         var _qsRecurEl = box.querySelector('[data-quick-field=\"qs-recur\"]'); var _qsRecur = _qsRecurEl ? _qsRecurEl.value : '';
@@ -8274,7 +8291,7 @@ function quickSchedule(clientId, prefillDate, prefillTime, prefillMemo, prefillT
             if (_qsRecur) _qsObj.recurrence = _qsRecur;
             c.schedules.push(_qsObj);
         }
-        persistAndSyncNow();
+        if(!commitCustomerAction(true))return false;
         overlay.remove();
         render();
     };
@@ -8319,8 +8336,8 @@ function confirmAction(msg, onConfirm, opts) {
     document.getElementById('cf-no').onclick = function() { overlay.remove(); };
     document.getElementById('cf-yes').onclick = function() {
         var val = inputEl ? inputEl.value.trim() : undefined;
-        overlay.remove();
-        onConfirm(val);
+        if(onConfirm(val)!==false)overlay.remove();
+
     };
     if (inputEl) {
         inputEl.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); document.getElementById('cf-yes').click(); } });
@@ -8371,9 +8388,9 @@ function completeSchedule(clientId, date, time, scheduleId) {
                 c.lastContact = new Date().toISOString();
             }
             // _addDoneSchedule 會自己 persistAndSyncNow，不需在外層重推
-            _addDoneSchedule({ propertyRef:found.propertyRef, schedType:found.schedType, id:_newSchedId(), clientId:clientId, clientName:c.name, date:date, time:time, memo:memo, doneAt:new Date().toISOString(), updatedAt:_nowISO() });
+            if(!_addDoneSchedule({ propertyRef:found.propertyRef, schedType:found.schedType, id:_newSchedId(), clientId:clientId, clientName:c.name, date:date, time:time, memo:memo, doneAt:new Date().toISOString(), updatedAt:_nowISO() }))return false;
         } else {
-            persistAndSyncNow();
+            if(!commitCustomerAction(true))return false;
         }
         render();
     }, { editPrefill: _prefill, editLabel: '行程內容（可修改）' });
@@ -8426,7 +8443,7 @@ function quickContactLog(clientId, editIdx, inlineMount) {
             c.contactLog.unshift({ date:date, memo:memo, time:new Date().toISOString() });
         }
         c.lastContact = new Date().toISOString();
-        persistAndSyncNow();
+        if(!commitCustomerAction(true))return false;
         overlay.remove();
         render();
     };
@@ -8466,7 +8483,7 @@ function deleteContactLog(clientId, idx) {
         idx=c.contactLog.findIndex(r=>target?.logId&&r.logId===target.logId);
         if(idx<0||_crmCanonical(target)!==_crmCanonical(c.contactLog[idx]))return showToast('紀錄已變更，請重新確認','warn');
         c.contactLog.splice(idx, 1);
-        persistAndSyncNow();
+        if(!commitCustomerAction(true))return false;
         render();
     });
 }
@@ -8488,7 +8505,7 @@ function _getPSRecord() {
         var old; try { old = JSON.parse(localStorage.getItem('_personalSchedules') || '[]'); } catch(e) { old = []; }
         rec = { id:'_personalSchedules', _system:true, schedules:old };
         DB.push(rec);
-        if (old.length) persist();
+        if (old.length && !persist()) { DB.pop(); showToast("舊行程尚未存入，請釋放空間後重試","error"); return rec; }
         localStorage.removeItem('_personalSchedules');
     }
     return rec;
@@ -8496,7 +8513,7 @@ function _getPSRecord() {
 // 回傳**原始陣列**（含 _deleted 標記），寫入邏輯直接操作此陣列的內容
 // 讀取/渲染端請用 _liveItems() 過濾
 function _getPS() { return _getPSRecord().schedules || (_getPSRecord().schedules = []); }
-function _savePS(arr) { _getPSRecord().schedules = arr; persistAndSyncNow(); }
+function _savePS(arr) { _getPSRecord().schedules = arr; return commitCustomerAction(true); }
 function _getDismissed() { return _getPSRecord().dismissed || {}; }
 function _dismissAlert(key, msg) {
     if (msg) {
@@ -8504,7 +8521,7 @@ function _dismissAlert(key, msg) {
             var rec = _getPSRecord();
             if (!rec.dismissed) rec.dismissed = {};
             rec.dismissed[key] = true;
-            persist();
+            if(!commitCustomerAction())return false;
             render();
         });
         return;
@@ -8512,7 +8529,7 @@ function _dismissAlert(key, msg) {
     var rec = _getPSRecord();
     if (!rec.dismissed) rec.dismissed = {};
     rec.dismissed[key] = true;
-    persist();
+    if(!commitCustomerAction())return false;
     render();
 }
 function _isDismissed(key) { return !!(_getPSRecord().dismissed || {})[key]; }
@@ -8521,18 +8538,18 @@ function _addDoneSchedule(item) {
     var rec = _getPSRecord();
     if (!rec.doneSchedules) rec.doneSchedules = [];
     rec.doneSchedules.unshift(item);
-    persistAndSyncNow();
+    return commitCustomerAction(true);
 }
 
 // ── 待辦事項 ──
 function _getPT() { return _getPSRecord().todos || (_getPSRecord().todos = []); }
-function _savePT(arr) { _getPSRecord().todos = arr; persistAndSyncNow(); }
+function _savePT(arr) { _getPSRecord().todos = arr; return commitCustomerAction(true); }
 function _getDoneTodos() { return _liveItems(_getPSRecord().doneTodos || []); }
 function _addDoneTodo(item) {
     var rec = _getPSRecord();
     if (!rec.doneTodos) rec.doneTodos = [];
     rec.doneTodos.unshift(item);
-    persist();
+
 }
 function _newTodoId() { return 't_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
 function _newSchedId() { return 's_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
@@ -8743,11 +8760,11 @@ function addTodo(prefill) {
             if (!c) { showToast('客戶不存在', 'error'); return; }
             if (!c.todos) c.todos = [];
             c.todos.push({ id:_newTodoId(), memo:memo, propertyRef:readScheduleProperty(propertyHost), schedType:propertyHost.querySelector('.todo-property-type')?.value||'', important:!!original?.important, addedAt:original?.addedAt||now, updatedAt:now });
-            persistAndSyncNow();
+            if(!commitCustomerAction(true))return false;
         } else {
             var arr = _getPT();
             arr.push({ id:_newTodoId(), memo:memo, important:!!original?.important, addedAt:original?.addedAt||now, updatedAt:now });
-            _savePT(arr);
+            if(!_savePT(arr))return false;
         }
         overlay.remove();
         render();
@@ -8773,7 +8790,7 @@ function _removeTodoById(todoId) {
     var found = arr.find(function(t){ return t.id === todoId && !t._deleted; });
     if (found) {
         found._deleted = true; found.updatedAt = _nowISO();
-        _savePT(arr);
+
         return { clientId:'', clientName:'個人', memo:found.memo, personal:true };
     }
     return null;
@@ -8789,7 +8806,7 @@ function completeTodo(todoId) {
         var memo = (typeof editedMemo === 'string') ? editedMemo : (t.memo || '');
         _removeTodoById(todoId);
         _addDoneTodo({ important:t.important, clientId:t.clientId, clientName:t.clientName, memo:memo, propertyRef:t.propertyRef, schedType:t.schedType, personal:t.personal, addedAt:t.addedAt, doneAt:new Date().toISOString() });
-        persistAndSyncNow();
+        if(!commitCustomerAction(true))return false;
         render();
     }, { editPrefill: _t0.memo || '', editLabel: '待辦內容（可修改）' });
 }
@@ -8797,7 +8814,7 @@ function completeTodo(todoId) {
 function deleteTodo(todoId) {
     confirmAction('確定刪除此待辦？', function() {
         _removeTodoById(todoId);
-        persistAndSyncNow();
+        if(!commitCustomerAction(true))return false;
         render();
     });
 }
@@ -8832,13 +8849,13 @@ function todoToSchedule(todoId) {
         if (t.personal) {
             var arr = _getPS();
             arr.push({ id:_newSchedId(), date:date, time:time, propertyRef:t.propertyRef, schedType:t.schedType, memo:t.memo, updatedAt:_nowISO() });
-            _savePS(arr);
+            if(!_savePS(arr))return false;
         } else {
             var c = DB.find(function(x){ return x.id === t.clientId; });
             if (!c) { showToast('客戶不存在', 'error'); return; }
             if (!c.schedules) c.schedules = [];
             c.schedules.push({ id:_newSchedId(), date:date, time:time, propertyRef:t.propertyRef, schedType:t.schedType, memo:t.memo, updatedAt:_nowISO() });
-            persistAndSyncNow();
+            if(!commitCustomerAction(true))return false;
         }
         overlay.remove();
         render();
@@ -8878,7 +8895,7 @@ function scheduleToTodo(clientId, date, time, scheduleId) {
             if (!c.todos) c.todos = [];
             c.todos.push(todo);
         }
-        persistAndSyncNow();
+        if(!commitCustomerAction(true))return false;
         render();
         showToast('已轉為待辦', 'ok');
     });
@@ -8926,7 +8943,7 @@ function _restoreDoneTodo(idx) {
     if (t.personal || !t.clientId) {
         var arr = _getPT();
         arr.push({ id:_newTodoId(), important:!!t.important, memo:t.memo||'', addedAt:t.addedAt||now, updatedAt:now });
-        _savePT(arr);
+
     } else {
         var c = DB.find(function(x){ return x.id === t.clientId; });
         if (c) {
@@ -8934,7 +8951,7 @@ function _restoreDoneTodo(idx) {
             c.todos.push({ id:_newTodoId(), important:!!t.important, memo:t.memo||'', propertyRef:t.propertyRef, schedType:t.schedType, addedAt:t.addedAt||now, updatedAt:now });
         }
     }
-    persistAndSyncNow();
+    if(!commitCustomerAction(true))return false;
     document.querySelectorAll('.fill-overlay').forEach(function(m){ m.remove(); });
     showDoneTodos();
     render();
@@ -8948,7 +8965,7 @@ function _deleteDoneTodo(idx) {
         var t = live[idx];
         if (!t) return;
         t._deleted = true; t.updatedAt = _nowISO();
-        persistAndSyncNow();
+        if(!commitCustomerAction(true))return false;
         document.querySelectorAll('.fill-overlay').forEach(function(m){ m.remove(); });
         showDoneTodos();
     });
@@ -9086,7 +9103,7 @@ function addPersonalSchedule(editId) {
             var _old = arr[prefillIdx];
             _psObj.id = (_old && _old.id) ? _old.id : _newSchedId();
             arr[prefillIdx] = _psObj;
-            _savePS(arr);
+            if(!_savePS(arr))return false;
         } else {
             var clientId = document.getElementById('ps-client-id').value;
             if (clientId) {
@@ -9097,13 +9114,13 @@ function addPersonalSchedule(editId) {
                 _psObj.propertyRef = readScheduleProperty(propertyHost);
                 _psObj.id = _newSchedId();
                 c.schedules.push(_psObj);
-                persistAndSyncNow();
+                if(!commitCustomerAction(true))return false;
             } else {
                 // 個人行程
                 var arr = _getPS();
                 _psObj.id = _newSchedId();
                 arr.push(_psObj);
-                _savePS(arr);
+                if(!_savePS(arr))return false;
             }
         }
         overlay.remove();
@@ -9149,7 +9166,7 @@ function completePersonalSchedule(id) {
             rec.doneSchedules.unshift({ id:_newSchedId(), clientId:'', clientName:'個人行程', date:item.date, time:item.time, memo:memo, doneAt:new Date().toISOString(), personal:true, updatedAt:_nowISO() });
         }
         // schedules 已被上面就地修改，_savePS 會把指標寫回並觸發一次同步（含 doneSchedules 新增）
-        _savePS(arr);
+        if(!_savePS(arr))return false;
         render();
     }, { editPrefill: _prefill, editLabel: '行程內容（可修改）' });
 }
@@ -9157,7 +9174,7 @@ function deletePersonalSchedule(id) {
     confirmAction('確定刪除此行程？', function() {
         var arr = _getPS();
         _softDeleteById(arr, id);
-        _savePS(arr);
+        if(!_savePS(arr))return false;
         render();
     });
 }
@@ -9170,7 +9187,7 @@ function deleteSchedule(clientId, date, time, scheduleId) {
                 s._deleted = true; s.updatedAt = _nowISO();
             }
         });
-        persistAndSyncNow();
+        if(!commitCustomerAction(true))return false;
         render();
     });
 }
@@ -9182,7 +9199,7 @@ function deleteDoneSchedule(idx) {
         var d = live[idx];
         if (!d) return;
         d._deleted = true; d.updatedAt = _nowISO();
-        persistAndSyncNow();
+        if(!commitCustomerAction(true))return false;
         filterDoneList();
     });
 }
@@ -9318,7 +9335,7 @@ function restoreDoneSchedule(idx) {
             // 恢復為個人行程
             var arr = _getPS();
             arr.push({ id:_newSchedId(), date:d.date, time:d.time, memo:d.memo, updatedAt:_nowISO() });
-            _savePS(arr);
+            if(!_savePS(arr))return false;
         } else {
             // 恢復為客戶行程
             var c = DB.find(function(x){ return x.id === d.clientId; });
@@ -9326,7 +9343,7 @@ function restoreDoneSchedule(idx) {
                 if (!c.schedules) c.schedules = [];
                 c.schedules.push({ propertyRef:d.propertyRef, schedType:d.schedType, id:_newSchedId(), date:d.date, time:d.time, memo:d.memo, updatedAt:_nowISO() });
             }
-            persist();
+            if(!commitCustomerAction())return false;
         }
         render();
         // 重新渲染已完成列表
@@ -9578,7 +9595,7 @@ function cardSetDriveFolder(clientId, src, propIdx, expectedField) {
             var _md = getMergedLandlordData(c, '庫存屋主');
             if (_md && _md.sProperties && _md.sProperties[propIdx]) {
                 c.sProperties = _md.sProperties.map(function(sp) { return Object.assign({}, sp, {spDriveUrl:''}); });
-                persist();
+                if(!commitCustomerAction())return false;
                 propList = c.sProperties;
             }
         }
@@ -9630,7 +9647,12 @@ function cardSetDriveFolder(clientId, src, propIdx, expectedField) {
         }
         if(src!=='_client'&&!prop.propertyKey)prop.propertyKey=crypto.randomUUID();
         prop[urlKey] = url;
-        persist(); render();
+        if(!commitCustomerAction()){
+            c=DB.find(x=>x.id===clientId);
+            prop=src==='_client'?c:c?.[src]?.[propIdx];
+            return;
+        }
+        render();
         overlay.remove();
     };
 }
@@ -9653,7 +9675,7 @@ function cardDelDriveFolder(clientId, src, propIdx, urlKey) {
             if (!c[src] || !c[src][propIdx]) return;
             c[src][propIdx][urlKey] = '';
         }
-        persist(); render();
+        if(!commitCustomerAction())return false; render();
         var overlay = document.querySelector('.fill-overlay');
         if (overlay) overlay.remove();
     });
@@ -12009,7 +12031,7 @@ function addPerfRecord() {
         var memo = document.getElementById('perfMemo').value.trim();
         var fee = (parseFloat(feeTax)||0) + (parseFloat(feeNoTax)||0) + (parseFloat(feeOther)||0);
         _perfRecords.push({ caseType:_perfSelectedCase, category:_perfSelectedCat, date:date, client:client, clientId:clientId, feeTax:feeTax, feeNoTax:feeNoTax, feeOther:feeOther, feeOtherAmt:otherAmt, feeOtherRate:otherRate, fee:String(fee||''), intermediaries:intermediary.items, intermediaryName:intermediary.name, intermediaryFee:intermediary.fee, memo:memo, created:new Date().toISOString() });
-        persistPerf();
+        if(!persistPerf()){_perfRecords.pop();return;}
         overlay.remove();
         renderPerformance();
     };
@@ -12063,8 +12085,8 @@ function deletePerfRecord(idx) {
     overlay.onclick = function(e){ if(e.target===overlay) overlay.remove(); };
     document.body.appendChild(overlay);
     document.getElementById('_perfDelBtn').onclick = function() {
-        _perfRecords.splice(idx, 1);
-        persistPerf();
+        const removed=_perfRecords.splice(idx,1);
+        if(!persistPerf()){_perfRecords.splice(idx,0,...removed);return;}
         overlay.remove();
         renderPerformance();
     };
@@ -12145,6 +12167,7 @@ function editPerfRecord(idx) {
         var date = rocToISO(document.getElementById('epDate').value);
         if (!date) { showToast('請填寫成交日期', 'warn'); return; }
         var intermediary = readPerfIntermediary('ep'); if (!intermediary) return;
+        const previous={...r};
         r.intermediaries = intermediary.items; r.intermediaryName = intermediary.name; r.intermediaryFee = intermediary.fee;
         r.caseType = selCase;
         r.category = selCat;
@@ -12160,7 +12183,7 @@ function editPerfRecord(idx) {
         r.feeOther = String(Math.round((parseFloat(r.feeOtherAmt)||0) * (parseFloat(r.feeOtherRate)||0)) || '');
         r.fee = String((parseFloat(r.feeTax)||0) + (parseFloat(r.feeNoTax)||0) + (parseFloat(r.feeOther)||0) || '');
         r.memo = document.getElementById('epMemo').value.trim();
-        persistPerf();
+        if(!persistPerf()){for(const k of Object.keys(r))delete r[k];Object.assign(r,previous);return;}
         overlay.remove();
         renderPerformance();
     };
@@ -12364,9 +12387,19 @@ function importCSV(file) {
                 });
                 perfCount++;
             }
-            if (perfCount) persistPerf();
+
         }
-        persist(); render();
+        if(!commitCustomerAction()){
+            if(perfCount)_perfRecords.splice(-perfCount);
+            return;
+        }
+        if(perfCount&&!persistPerf()){
+            _perfRecords.splice(-perfCount);
+            render();
+            showMsg('業績匯入失敗','已存入客戶 '+count+' 筆，業績未寫入。請釋放空間後重試。');
+            return;
+        }
+        render();
         var now = new Date().toLocaleString('zh-TW');
         document.getElementById('importTime').textContent = '上次匯入：' + now;
         try { localStorage.setItem('lastImportTime', now); } catch(e) { console.error('localStorage寫入失敗', e); }
@@ -12514,7 +12547,7 @@ function confirmVcfImport() {
         });
         count++;
     });
-    persist();
+    if(!commitCustomerAction())return false;
     render();
     closeVcfModal();
     showMsg('匯入完成', '成功匯入 ' + count + ' 筆聯絡人');
@@ -12595,7 +12628,7 @@ function cleanupDuplicateSchedules() {
             }
         }
         var total = schedRemoved + todoRemoved + doneSchedRemoved + doneTodoRemoved;
-        persistAndSyncNow();
+        if(!commitCustomerAction(true))return false;
         render();
         var msg = total === 0
             ? '沒有重複資料需要清理'
@@ -12630,6 +12663,10 @@ function doCloudRestore() {
     if (btnEl) btnEl.disabled = true;
 
     function processRestore(data) {
+        const previous=[DB,_perfRecords,_perfLoaded,_templates,_signingTemplates,_otherTemplates,_otplLoaded];
+        const keys=['perfRecords','crmTemplates','crmSigningTemplates','crmOtherTemplates','checkIn','migrated_six_types_v2','migrated_six_types_v3'];
+        const saved=keys.map(k=>[k,localStorage.getItem(k)]);
+        try {
         var _perfRestoredCount = 0;
         function extractPerf(arr) {
             var meta = arr.filter(function(c){ return c.__perfRecords; })[0];
@@ -12638,26 +12675,26 @@ function doCloudRestore() {
                 _perfRecords = rp;
                 _perfLoaded = true;
                 _perfRestoredCount = rp.length;
-                try { localStorage.setItem('perfRecords', JSON.stringify(_perfRecords)); } catch(e) { console.error('localStorage寫入失敗', e); }
+                localStorage.setItem('perfRecords', JSON.stringify(_perfRecords));
             }
             var tplMeta = arr.filter(function(c){ return c.__templates; })[0];
             if (tplMeta && Array.isArray(tplMeta.items)) {
                 _templates = tplMeta.items;
-                try { localStorage.setItem('crmTemplates', JSON.stringify(_templates)); } catch(e) { console.error('localStorage寫入失敗', e); }
+                localStorage.setItem('crmTemplates', JSON.stringify(_templates));
             }
             var stplMeta = arr.filter(function(c){ return c.__signingTemplates; })[0];
             if (stplMeta && Array.isArray(stplMeta.items)) {
                 _signingTemplates = stplMeta.items;
-                try { localStorage.setItem('crmSigningTemplates', JSON.stringify(_signingTemplates)); } catch(e) { console.error('localStorage寫入失敗', e); }
+                localStorage.setItem('crmSigningTemplates', JSON.stringify(_signingTemplates));
             }
             var otplMeta = arr.filter(function(c){ return c.__otherTemplates; })[0];
             if (otplMeta && Array.isArray(otplMeta.items)) {
                 _otherTemplates = otplMeta.items;
                 _otplLoaded = true;
-                try { localStorage.setItem('crmOtherTemplates', JSON.stringify(_otherTemplates)); } catch(e) { console.error('localStorage寫入失敗', e); }
+                localStorage.setItem('crmOtherTemplates', JSON.stringify(_otherTemplates));
             }
             var ciMeta = arr.filter(function(c){ return c.__checkIn; })[0];
-            if (ciMeta && ciMeta.data) mergeCheckIn(ciMeta.data);
+            if (ciMeta && ciMeta.data && mergeCheckIn(ciMeta.data)===false)throw Error('打卡儲存失敗');
             return arr.filter(function(c){ return !c.__perfRecords && !c.__templates && !c.__signingTemplates && !c.__otherTemplates && !c.__checkIn; });
         }
         function parseRaw(raw) {
@@ -12671,7 +12708,7 @@ function doCloudRestore() {
             // 相容過渡期物件格式 {db, perfRecords}
             if (data.db && Array.isArray(data.db)) {
                 DB = data.db;
-                if (Array.isArray(data.perfRecords)) { _perfRecords = data.perfRecords; _perfRestoredCount = data.perfRecords.length; try { localStorage.setItem('perfRecords', JSON.stringify(_perfRecords)); } catch(e) { console.error('localStorage寫入失敗', e); } }
+                if (Array.isArray(data.perfRecords)) { _perfRecords = data.perfRecords; _perfRestoredCount = data.perfRecords.length; localStorage.setItem('perfRecords', JSON.stringify(_perfRecords)); }
             } else {
                 var raw = data.payload ? String(data.payload) : JSON.stringify(data);
                 var restored = parseRaw(raw);
@@ -12679,7 +12716,7 @@ function doCloudRestore() {
                     DB = extractPerf(restored);
                 } else if (restored && restored.db && Array.isArray(restored.db)) {
                     DB = restored.db;
-                    if (Array.isArray(restored.perfRecords)) { _perfRecords = restored.perfRecords; _perfRestoredCount = restored.perfRecords.length; try { localStorage.setItem('perfRecords', JSON.stringify(_perfRecords)); } catch(e) { console.error('localStorage寫入失敗', e); } }
+                    if (Array.isArray(restored.perfRecords)) { _perfRecords = restored.perfRecords; _perfRestoredCount = restored.perfRecords.length; localStorage.setItem('perfRecords', JSON.stringify(_perfRecords)); }
                 } else {
                     throw new Error('資料格式錯誤');
                 }
@@ -12692,7 +12729,24 @@ function doCloudRestore() {
         localStorage.removeItem('migrated_six_types_v2');
         localStorage.removeItem('migrated_six_types_v3');
         migrateAfterRestore();
-        persist(); render();
+        migrateDB();
+        localStorage.setItem('migrated_six_types_v3','1');
+        if(!persist())throw Error('客戶資料未存入，請檢查儲存空間及權限');
+        } catch(err){
+            [DB,_perfRecords,_perfLoaded,_templates,_signingTemplates,_otherTemplates,_otplLoaded]=previous;
+            let failed=false;
+            for(const [key,value] of saved){
+                try{
+                    if(localStorage.getItem(key)===value)continue;
+                    if(value===null)localStorage.removeItem(key);
+                    else localStorage.setItem(key,value);
+                }catch(e){ failed=true; }
+            }
+            renderCheckInCount();
+            if(failed)throw Error('部分設定未能回復，請保留備份並核對資料');
+            throw err;
+        }
+        render();
         // 統計各類型筆數
         var _typeMap = {'經營買方':0,'庫存屋主':0,'房東':0,'租客':0,'成交客戶':0,'商機募集':0};
         var _typeLabels = {'經營買方':'買方','庫存屋主':'庫存','房東':'房東','租客':'租客','成交客戶':'成交','商機募集':'商機'};
@@ -12846,7 +12900,7 @@ function mergeCheckIn(cloud) {
     if (localEx || cloudEx) merged.exempt = true;
     var before = JSON.stringify(local);
     if (JSON.stringify(merged) === before) return; // 無變化
-    try { localStorage.setItem('checkIn', JSON.stringify(merged)); } catch(e) { console.error('打卡合併寫入失敗', e); }
+    try { localStorage.setItem('checkIn', JSON.stringify(merged)); } catch(e) { console.error('打卡合併寫入失敗', e); return false; }
     renderCheckInCount();
 }
 function renderCheckInCount() {
@@ -13272,10 +13326,12 @@ try {
 } catch(e) { _templates = JSON.parse(JSON.stringify(_defaultTemplates)); }
 
 function persistTemplates() {
+    if(!_safeSetItem('crmTemplates',JSON.stringify(_templates))){showToast('範本儲存失敗，請檢查空間及權限後重試','error');return false;}
     _crmMarkMetadataPending('crmTemplates');
-    try { localStorage.setItem('crmTemplates', JSON.stringify(_templates)); } catch(e) { console.error('範本儲存失敗', e); }
+
     if (_syncTimer) clearTimeout(_syncTimer);
     _syncTimer = setTimeout(autoSync, 3000);
+    return true;
 }
 
 var _tplTab = 'stock';
@@ -13823,7 +13879,7 @@ function deleteMktFromModal(clientId, idx) {
     var tpl = c.mktTemplates[idx];
     confirmAction('確定刪除「'+tpl.title+'」？', function() {
         c.mktTemplates.splice(idx, 1);
-        persist();
+        if(!commitCustomerAction())return false;
         renderStockTemplateList();
         showToast('已刪除行銷範本');
     });
@@ -13884,13 +13940,14 @@ function showTemplateEditor(idx, title, content) {
         var c = document.getElementById('tplEditContent').value;
         if (!t) { showToast('請輸入範本名稱', 'warn'); return; }
         if (!c) { showToast('請輸入範本內容', 'warn'); return; }
+        const previous=_templates.map(item=>({...item}));
         if (isNew) {
             _templates.push({ id: 'tpl_' + Date.now(), title: t, content: c });
         } else {
             _templates[idx].title = t;
             _templates[idx].content = c;
         }
-        persistTemplates();
+        if(!persistTemplates()){_templates=previous;return false;}
         renderTemplateList();
         overlay.remove();
         showToast(isNew ? '已新增範本' : '已儲存修改');
@@ -13901,8 +13958,9 @@ function deleteTemplate(idx) {
     var tpl = _templates[idx];
     if (!tpl) return;
     confirmAction('確定刪除「'+tpl.title+'」？', function() {
+        const previous=_templates.map(item=>({...item}));
         _templates.splice(idx, 1);
-        persistTemplates();
+        if(!persistTemplates()){_templates=previous;return false;}
         renderTemplateList();
         showToast('已刪除範本');
     });
@@ -13921,10 +13979,12 @@ try {
 } catch(e) { _signingTemplates = JSON.parse(JSON.stringify(_defaultSigningTemplates)); }
 
 function persistSigningTemplates() {
+    if(!_safeSetItem('crmSigningTemplates',JSON.stringify(_signingTemplates))){showToast('範本儲存失敗，請檢查空間及權限後重試','error');return false;}
     _crmMarkMetadataPending('crmSigningTemplates');
-    try { localStorage.setItem('crmSigningTemplates', JSON.stringify(_signingTemplates)); } catch(e) { console.error('簽約範本儲存失敗', e); }
+
     if (_syncTimer) clearTimeout(_syncTimer);
     _syncTimer = setTimeout(autoSync, 3000);
+    return true;
 }
 
 function renderSigningTemplateList() {
@@ -13994,13 +14054,14 @@ function showSigningTemplateEditor(idx, title, content) {
         var c = document.getElementById('stplEditContent').value;
         if (!t) { showToast('請輸入範本名稱', 'warn'); return; }
         if (!c) { showToast('請輸入範本內容', 'warn'); return; }
+        const previous=_signingTemplates.map(item=>({...item}));
         if (isNew) {
             _signingTemplates.push({ id: 'stpl_' + Date.now(), title: t, content: c });
         } else {
             _signingTemplates[idx].title = t;
             _signingTemplates[idx].content = c;
         }
-        persistSigningTemplates();
+        if(!persistSigningTemplates()){_signingTemplates=previous;return false;}
         renderSigningTemplateList();
         overlay.remove();
         showToast(isNew ? '已新增簽約範本' : '已儲存修改');
@@ -14011,8 +14072,9 @@ function deleteSigningTemplate(idx) {
     var tpl = _signingTemplates[idx];
     if (!tpl) return;
     confirmAction('確定刪除「'+tpl.title+'」？', function() {
+        const previous=_signingTemplates.map(item=>({...item}));
         _signingTemplates.splice(idx, 1);
-        persistSigningTemplates();
+        if(!persistSigningTemplates()){_signingTemplates=previous;return false;}
         renderSigningTemplateList();
         showToast('已刪除簽約範本');
     });
@@ -14028,11 +14090,13 @@ try {
 } catch(e) { _otherTemplates = []; _otplLoaded = false; }
 
 function persistOtherTemplates() {
+    if(!_safeSetItem('crmOtherTemplates',JSON.stringify(_otherTemplates))){showToast('範本儲存失敗，請檢查空間及權限後重試','error');return false;}
     _crmMarkMetadataPending('crmOtherTemplates');
     _otplLoaded = true;
-    try { localStorage.setItem('crmOtherTemplates', JSON.stringify(_otherTemplates)); } catch(e) { console.error('其他範本儲存失敗', e); }
+
     if (_syncTimer) clearTimeout(_syncTimer);
     _syncTimer = setTimeout(autoSync, 3000);
+    return true;
 }
 
 function renderOtherTemplateList() {
@@ -14102,13 +14166,14 @@ function showOtherTemplateEditor(idx, title, content) {
         var c = document.getElementById('otplEditContent').value;
         if (!t) { showToast('請輸入範本名稱', 'warn'); return; }
         if (!c) { showToast('請輸入範本內容', 'warn'); return; }
+        const previous=_otherTemplates.map(item=>({...item}));
         if (isNew) {
             _otherTemplates.push({ id: 'otpl_' + Date.now(), title: t, content: c });
         } else {
             _otherTemplates[idx].title = t;
             _otherTemplates[idx].content = c;
         }
-        persistOtherTemplates();
+        if(!persistOtherTemplates()){_otherTemplates=previous;return false;}
         renderOtherTemplateList();
         overlay.remove();
         showToast(isNew ? '已新增其他範本' : '已儲存修改');
@@ -14119,8 +14184,9 @@ function deleteOtherTemplate(idx) {
     var tpl = _otherTemplates[idx];
     if (!tpl) return;
     confirmAction('確定刪除「'+tpl.title+'」？', function() {
+        const previous=_otherTemplates.map(item=>({...item}));
         _otherTemplates.splice(idx, 1);
-        persistOtherTemplates();
+        if(!persistOtherTemplates()){_otherTemplates=previous;return false;}
         renderOtherTemplateList();
         showToast('已刪除其他範本');
     });
@@ -14236,7 +14302,7 @@ function showMktEditor(idx, title, content) {
             c.mktTemplates[idx].title = t;
             c.mktTemplates[idx].content = ct;
         }
-        persist();
+        if(!commitCustomerAction())return false;
         if (document.getElementById('mktBody')) renderMktList();
         if (_tplTab === 'stock') renderStockTemplateList();
         overlay.remove();
@@ -14262,7 +14328,7 @@ function deleteMktTemplate(idx) {
     var tpl = c.mktTemplates[idx];
     confirmAction('確定刪除「'+tpl.title+'」？', function() {
         c.mktTemplates.splice(idx, 1);
-        persist();
+        if(!commitCustomerAction())return false;
         if (document.getElementById('mktBody')) renderMktList();
         if (_tplTab === 'stock') renderStockTemplateList();
         showToast('已刪除行銷範本');
