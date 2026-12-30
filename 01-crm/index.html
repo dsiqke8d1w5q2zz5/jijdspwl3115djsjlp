@@ -2944,6 +2944,25 @@ document.addEventListener('visibilitychange', function() {
         autoFetchCloud(true);
     }
 });
+// Recover missing fields only. An explicit empty link may be a deliberate removal.
+function mergePropertyFolders(target,source) {
+    function unique(rows) {
+        const map=new Map();
+        for(const row of rows){
+            const key=row?.propertyKey;
+            if(typeof key==='string'&&key.trim())map.set(key,map.has(key)?null:row);
+        }
+        return map;
+    }
+    for(const [list,field] of Object.entries({rProperties:'rpDriveUrl',sProperties:'spDriveUrl',deals:'dealDriveUrl',dAddrs:'dAddrDriveUrl'})){
+        if(!Array.isArray(target[list])||!Array.isArray(source[list]))continue;
+        const previous=unique(source[list]);
+        for(const [key,row] of unique(target[list])){
+            const old=previous.get(key);
+            if(row && old?.[field] && !Object.prototype.hasOwnProperty.call(row,field))row[field]=old[field];
+        }
+    }
+}
 function autoFetchCloud(force, onDone) {
     var _doneCalled = false;
     function _fetchFailed(reason) {
@@ -3099,33 +3118,10 @@ function autoFetchCloud(force, onDone) {
                         return {...row,marketEvents:{...a.marketEvents,...b.marketEvents},matchEvents:{...a.matchEvents,...b.matchEvents}};
                     });
                     base.todos = _mergeItemArr(local.todos, cc.todos);
-                    if (local.rProperties && local.rProperties.length) {
-                        if (!base.rProperties) base.rProperties = [];
-                        local.rProperties.forEach(function(lp, i) {
-                            if (lp.rpDriveUrl && base.rProperties[i] && !base.rProperties[i].rpDriveUrl) base.rProperties[i].rpDriveUrl = lp.rpDriveUrl;
-                        });
-                    }
-                    if (local.sProperties && local.sProperties.length) {
-                        if (!base.sProperties) base.sProperties = [];
-                        local.sProperties.forEach(function(lp, i) {
-                            if (lp.spDriveUrl && base.sProperties[i] && !base.sProperties[i].spDriveUrl) base.sProperties[i].spDriveUrl = lp.spDriveUrl;
-                        });
-                    }
+                    if(useCloud) mergePropertyFolders(base,local);
                     ['bDriveUrl','cDriveUrl','dDriveUrl'].forEach(function(k) {
                         if (local[k] && !base[k]) base[k] = local[k];
                     });
-                    if (local.deals && local.deals.length) {
-                        if (!base.deals) base.deals = [];
-                        local.deals.forEach(function(ld, i) {
-                            if (ld.dealDriveUrl && base.deals[i] && !base.deals[i].dealDriveUrl) base.deals[i].dealDriveUrl = ld.dealDriveUrl;
-                        });
-                    }
-                    if (local.dAddrs && local.dAddrs.length) {
-                        if (!base.dAddrs) base.dAddrs = [];
-                        local.dAddrs.forEach(function(ld, i) {
-                            if (ld.dAddrDriveUrl && base.dAddrs[i] && !base.dAddrs[i].dAddrDriveUrl) base.dAddrs[i].dAddrDriveUrl = ld.dAddrDriveUrl;
-                        });
-                    }
                     merged.push(base);
                 });
                 DB.forEach(function(local) {
@@ -9315,7 +9311,7 @@ function _getAllDriveProps(c) {
             var _md = getMergedLandlordData(c, '庫存屋主');
             if (_md && _md.sProperties) sProps = _md.sProperties;
         }
-        sProps.filter(function(p){ return !p.spArchived; }).forEach(function(p, i){ all.push({ type:'庫存', label: p.addr || p.community || '庫存物件 '+(i+1), url: p.spDriveUrl || '', urlKey:'spDriveUrl', src:'sProperties', idx:i, prop:p }); });
+        sProps.forEach(function(p, i){ if(p.spArchived)return; all.push({ type:'庫存', label: p.addr || p.community || '庫存物件 '+(i+1), url: p.spDriveUrl || '', urlKey:'spDriveUrl', src:'sProperties', idx:i, prop:p }); });
     }
     // 買方（含同房東聯動）
     var _hasBuyer = cTypes.includes('經營買方');
@@ -9383,7 +9379,7 @@ function openDriveFolder(clientId, viewAs) {
     all.sort(function(a,b){ return Number(Boolean(b.url)) - Number(Boolean(a.url)); });
     var withUrl = all.filter(function(a){ return a.url; });
     if (all.length === 1 && !withUrl.length) {
-        cardSetDriveFolder(clientId, all[0].src, all[0].idx);
+        cardSetDriveFolder(clientId, all[0].src, all[0].idx, all[0].urlKey);
         return;
     }
     var overlay = document.createElement('div');
@@ -9396,7 +9392,7 @@ function openDriveFolder(clientId, viewAs) {
     box.style.overflowY = 'auto';
     box.style.overflowX = 'hidden';
     var html = '<div style="font-weight:700;font-size:15px;margin-bottom:12px">雲端資料夾</div>';
-    all.forEach(function(a) {
+    all.forEach(function(a,i) {
         var tagBgs = {'租案':'#EDE9FE','庫存':'#D1FAE5','買方':'#EDE8E0','成交':'#FEF3C7','商機':'#EAE3DE'};
         var tagColors = {'租案':'#5B21B6','庫存':'#065F46','買方':'#5C4A32','成交':'#92400E','商機':'#5E4A3E'};
         var tag = '<span style="font-size:10px;padding:1px 5px;border-radius:3px;background:'+(tagBgs[a.type]||'#F3F4F6')+';color:'+(tagColors[a.type]||'#374151')+';margin-right:4px">'+a.type+'</span>';
@@ -9404,22 +9400,35 @@ function openDriveFolder(clientId, viewAs) {
             html += '<div style="margin-bottom:6px">' +
                 '<button type="button" style="display:block;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:white;cursor:pointer;font-size:13px;word-break:break-word;margin-bottom:4px" onclick="window.open(\''+esc(a.url)+'\',\'_blank\')"><i class="ti ti-folder-open" style="color:#D97706"></i> '+tag+esc(a.label)+'</button>' +
                 '<div style="display:flex;gap:6px;justify-content:flex-end">' +
-                '<button type="button" style="padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg);cursor:pointer;font-size:11px;color:var(--muted)" onclick="cardSetDriveFolder(\''+esc(clientId)+'\',\''+esc(a.src)+'\','+(parseInt(a.idx)||0)+')">重設</button>' +
-                '<button type="button" style="padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg);cursor:pointer;font-size:11px;color:#EF4444" onclick="cardDelDriveFolder(\''+esc(clientId)+'\',\''+esc(a.src)+'\','+(parseInt(a.idx)||0)+',\''+esc(a.urlKey)+'\')">刪除</button>' +
+                '<button type="button" style="padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg);cursor:pointer;font-size:11px;color:var(--muted)" data-folder-set="'+i+'">重設</button>' +
+                '<button type="button" style="padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg);cursor:pointer;font-size:11px;color:#EF4444" data-folder-del="'+i+'">刪除</button>' +
                 '</div></div>';
         } else {
-            html += '<button type="button" style="display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:6px;border:1px dashed var(--border);border-radius:8px;background:var(--bg);cursor:pointer;font-size:13px;color:var(--muted);word-break:break-word" onclick="cardSetDriveFolder(\''+esc(clientId)+'\',\''+esc(a.src)+'\','+(parseInt(a.idx)||0)+')"><i class="ti ti-folder" style="color:#A8A29E"></i> '+tag+esc(a.label)+' — 點擊設定</button>';
+            html += '<button type="button" style="display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:6px;border:1px dashed var(--border);border-radius:8px;background:var(--bg);cursor:pointer;font-size:13px;color:var(--muted);word-break:break-word" data-folder-set="'+i+'"><i class="ti ti-folder" style="color:#A8A29E"></i> '+tag+esc(a.label)+' — 點擊設定</button>';
         }
     });
     html += '<button type="button" class="ui-close-icon" aria-label="關閉" title="關閉" onclick="closeOverlay(this.closest(\'.fill-overlay\'))">×</button>';
     box.innerHTML = html;
+    box.querySelectorAll('[data-folder-set],[data-folder-del]').forEach(button=>{
+        button.onclick=()=>{
+            const entry=all[button.dataset.folderSet??button.dataset.folderDel];
+            const current=DB.find(x=>x.id===clientId&&!x._deleted);
+            const fresh=current&&_getAllDriveProps(current).find(x=>x.src===entry.src&&x.urlKey===entry.urlKey&&x.idx===entry.idx);
+            const legacyRental=entry.src==='rProperties'&&current===c&&!current.rProperties?.length&&entry.label===fresh?.label;
+            if(!fresh||fresh.url!==entry.url||fresh.linkedLandlordId!==entry.linkedLandlordId||(!legacyRental&&fresh.prop!==entry.prop)){
+                overlay.remove();showToast('物件資料已變更，請重新開啟資料夾','warn');return;
+            }
+            if(button.hasAttribute('data-folder-del'))cardDelDriveFolder(clientId,entry.src,entry.idx,entry.urlKey);
+            else cardSetDriveFolder(clientId,entry.src,entry.idx,entry.urlKey);
+        };
+    });
     box.firstElementChild.classList.add('ui-close-heading');
     box.firstElementChild.appendChild(box.querySelector('.ui-close-icon'));
     overlay.appendChild(box);
     overlay.onclick = function(e){ if(e.target===overlay) overlay.remove(); };
     document.body.appendChild(overlay);
 }
-function cardSetDriveFolder(clientId, src, propIdx) {
+function cardSetDriveFolder(clientId, src, propIdx, expectedField) {
     var c = DB.find(function(x){ return x.id === clientId; });
     if (!c) return;
     // 舊資料 fallback
@@ -9441,7 +9450,7 @@ function cardSetDriveFolder(clientId, src, propIdx) {
     if (src === '_client') {
         prop = c;
         var allProps = _getAllDriveProps(c);
-        var matched = allProps.find(function(a){ return a.src === '_client' && a.idx === propIdx; });
+        var matched = allProps.find(function(a){ return a.src === '_client' && a.idx === propIdx && (!expectedField||a.urlKey===expectedField); });
         type = matched ? matched.type : '';
         urlKey = matched ? matched.urlKey : '';
         if (!urlKey) return;
@@ -9499,15 +9508,28 @@ function cardSetDriveFolder(clientId, src, propIdx) {
             showToast('請貼上有效的雲端資料夾連結', 'warn');
             return;
         }
+        if(!DB.includes(c)||c._deleted||(src!=='_client'&&c[src]?.[propIdx]!==prop)){
+            showToast('物件資料已變更，請重新開啟資料夾','warn');return;
+        }
+        if(src!=='_client'&&!prop.propertyKey)prop.propertyKey=crypto.randomUUID();
         prop[urlKey] = url;
         persist(); render();
         overlay.remove();
     };
 }
 function cardDelDriveFolder(clientId, src, propIdx, urlKey) {
+    let owner=DB.find(x=>x.id===clientId&&!x._deleted);
+    if(src==='_linkedRProperty'){
+        clientId=owner?.linkedLandlordId;
+        owner=DB.find(x=>x.id===clientId&&!x._deleted);
+        src='rProperties';
+    }
+    const selected=src==='_client'?owner:owner?.[src]?.[propIdx];
     confirmAction('確定刪除此雲端資料夾連結？', function() {
         var c = DB.find(function(x){ return x.id === clientId; });
-        if (!c) return;
+        if (!selected||!c||c._deleted||(src==='_client'?c:c[src]?.[propIdx])!==selected){
+            showToast('物件資料已變更，請重新開啟資料夾','warn');return;
+        }
         if (src === '_client') {
             c[urlKey] = '';
         } else {
