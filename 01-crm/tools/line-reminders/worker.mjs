@@ -40,7 +40,16 @@ export async function syncClients(env,clients){
 export function reminderDate(value){
  const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
  if(!match||Number(match[1])<=1911)return value;
- return '民國'+(Number(match[1])-1911)+'/'+match[2]+'/'+match[3];
+ const day=new Date(value+'T00:00:00Z').getUTCDay();
+ if(!Number.isInteger(day))return value;
+ return (Number(match[1])-1911)+'/'+match[2]+'/'+match[3]+'（'+'日一二三四五六'[day]+'）';
+}
+export function reminderText(item){
+ const lines=['🔔寶貝~提醒你有行程喔❤️','','📅 '+reminderDate(item.date)+(item.time||' 全天')];
+ for(const [icon,value] of [['👤',item.title],['🏠',item.property],['📝',item.memo]]){
+  if(value?.trim())lines.push(icon+' '+value.trim());
+ }
+ return lines.join('\n');
 }
 export async function sendDue(env,now=Date.now(),send=fetch){
  if(!ready(env))return;
@@ -56,7 +65,7 @@ export async function sendDue(env,now=Date.now(),send=fetch){
   if(!current){await statement(env,'UPDATE deliveries SET lease=0 WHERE event=?',event).run();continue;}
   const d=await statement(env,'SELECT retry_key,attempts FROM deliveries WHERE event=?',event).first();
   const item=JSON.parse(current.payload);
-  const text=['🔔 行程提醒',reminderDate(item.date)+' '+(item.time||'全天'),item.title,item.property,item.memo].filter(Boolean).join('\n');
+  const text=reminderText(item);
   // LINE supports up to five text messages, each at most 5,000 characters.
   const messages=[];for(let n=0;n<text.length;n+=4900)messages.push({type:'text',text:text.slice(n,n+4900)});
   if(messages.length>5){await statement(env,"UPDATE deliveries SET state='failed',last_status=413,lease=0 WHERE event=?",event).run();continue;}
