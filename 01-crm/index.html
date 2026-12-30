@@ -7707,21 +7707,16 @@ function calcNextRecurDate(dateStr, rule, monthlyDay, monthlyNth) {
         if (unit === 'd') {
             d.setDate(d.getDate() + num);
         } else if (unit === 'w') {
-            var days = parts[1] ? parts[1].split(',').map(Number) : [];
-            if (days.length) {
-                // 找下一個符合的星期幾
-                for (var i = 0; i < num * 7 + 7; i++) {
-                    d.setDate(d.getDate() + 1);
-                    var weekStart = Math.floor((d - new Date(dateStr + 'T00:00:00')) / (7 * 86400000));
-                    if (weekStart > 0 && weekStart % num === 0 && days.indexOf(d.getDay()) >= 0) return _fmtDateISO(d);
-                    if (weekStart === 0 && d.getDay() > new Date(dateStr + 'T00:00:00').getDay() && days.indexOf(d.getDay()) >= 0) return _fmtDateISO(d);
-                }
-                // fallback
-                d = new Date(dateStr + 'T00:00:00');
-                d.setDate(d.getDate() + num * 7);
-            } else {
-                d.setDate(d.getDate() + num * 7);
-            }
+            if (!/^custom:[1-9]\d*w(?::[0-6](?:,[0-6])*)?$/.test(rule)) return null;
+            // 與星期選單一致，週日為一週起點。先排本週剩餘日，再跨到下一個有效週。
+            const weekday = d.getDay();
+            const selected = parts[1] ? parts[1].split(',').map(Number) : [weekday];
+            const offset = selected.reduce((best, day) => {
+                const delta = day - weekday;
+                return Math.min(best, delta > 0 ? delta : num * 7 + delta);
+            }, Infinity);
+            d.setDate(d.getDate() + offset);
+            if (!Number.isFinite(d.getTime())) return null;
         } else if (unit === 'mw') {
             const match=/^custom:([1-9]\d*)mw:([1-5]),([0-6])$/.exec(rule);
             return match?nextMonthlyWeekday(d,Number(match[1]),Number(match[2]),Number(match[3])):null;
