@@ -278,7 +278,7 @@
         return html;
     }
     areaStyle.textContent+='.det-property-page .det-area-section .det-area-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}.det-property-page .det-area-land .det-area-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}.det-area-grid .det-val{white-space:nowrap}';
-    function tenants(c,index){return DB.filter(t=>!t._deleted&&t.linkedLandlordId===c.id&&(t.linkedPropertyIdx||0)===index).map(t=>'<div class="det-row"><span class="det-key">租客</span><span class="det-val det-tenant-info"><span>'+esc([t.ttName||t.name,t.ttPhone||t.phone].filter(Boolean).join('　'))+'</span>'+[t.ttIdNo,t.ttOccupation].filter(Boolean).map(text=>'<small>'+esc(text)+'</small>').join('')+'</span></div>'+row('租客條件',[t.rSubsidy2?'租補':'',t.rSocialHouse2?'社宅':'',t.rRegister2?'設籍':'',t.rTax2?'報稅':'',t.rPet2?'寵物':'',t.rAltar2?'神桌':'',t.rGoodCitizen2?'良民':'',t.rNotarize2?'公證':''].filter(Boolean).join('、'))).join('');}
+    function tenants(c,index){return DB.filter(t=>!t._deleted&&t.linkedLandlordId===c.id&&linkedIndex(t,c)===index).map(t=>'<div class="det-row"><span class="det-key">租客</span><span class="det-val det-tenant-info"><span>'+esc([t.ttName||t.name,t.ttPhone||t.phone].filter(Boolean).join('　'))+'</span>'+[t.ttIdNo,t.ttOccupation].filter(Boolean).map(text=>'<small>'+esc(text)+'</small>').join('')+'</span></div>'+row('租客條件',[t.rSubsidy2?'租補':'',t.rSocialHouse2?'社宅':'',t.rRegister2?'設籍':'',t.rTax2?'報稅':'',t.rPet2?'寵物':'',t.rAltar2?'神桌':'',t.rGoodCitizen2?'良民':'',t.rNotarize2?'公證':''].filter(Boolean).join('、'))).join('');}
     function compact(html,extra,kind,property){
         const holder=document.createElement('div');holder.innerHTML=html;
         const core=new Set(['社區大樓','物件地址','地址','成交地址','開價','租金','成交價格','單價','建物單價','坪數','坪數/車位','登記面積','車位','車位型態','車位價格','車位編號','立約日','起租日','到期日','成交日期','租客','房東條件','租客條件','需求區域','房型需求','預算','身份','類別','房屋型態','物件等級','約種']);
@@ -492,7 +492,7 @@
         const paused=i=>kind==='s'&&!!entries[i].p.spArchived;
         const labels=propertyTabLabels(names,entries.map(({p})=>p.rAddr||p.addr||''));
         const tabs='<div class="det-property-tabs" role="tablist" aria-label="切換物件">'+entries.map((_,i)=>'<button type="button" role="tab" id="'+group+'-tab-'+i+'" aria-controls="'+group+'-page-'+i+'" aria-selected="'+(i===0)+'" tabindex="'+(i===0?0:-1)+'" title="'+esc(labels[i]+(paused(i)?' · 暫停':''))+'">'+(paused(i)?'<span class="det-paused-name">'+esc(labels[i])+'</span>':esc(labels[i]))+'</button>').join('')+'</div>';
-        const unlinked=c.type==='房東'?DB.filter(t=>!t._deleted&&t.linkedLandlordId===c.id&&!c.rProperties[t.linkedPropertyIdx||0]).map(t=>row('未指定物件的租客',[t.ttName||t.name,t.ttPhone||t.phone].filter(Boolean).join('　'))).join(''):'';
+        const unlinked=c.type==='房東'?DB.filter(t=>!t._deleted&&t.linkedLandlordId===c.id&&!c.rProperties[linkedIndex(t,c)]).map(t=>row('未指定物件的租客',[t.ttName||t.name,t.ttPhone||t.phone].filter(Boolean).join('　'))).join(''):'';
         return '<div class="det-property-group">'+tabs+entries.map(({p,index},i)=>{
             const copy={...c,[key]:[p]};
             // Render linked tenants using the original property index, not the single-item clone index.

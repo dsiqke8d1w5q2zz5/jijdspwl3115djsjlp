@@ -8,7 +8,7 @@ function reasons(c,query,options={}){
  add('社區',c.community,c.rCommunity);add('地址',c.sAddr,c.rAddr);
  for(const p of [...(c.sProperties||[]),...(c.rProperties||[]),...(c.deals||[]),...(c.dAddrs||[])]){add('社區',p.community,p.rCommunity);add('地址',p.addr,p.rAddr);add('社區別名',p.aliases);}
  for(const w of Object.values(c.inventoryWatch||{})){add('社區別名',w.aliases);add('追蹤社區',w.community);add('追蹤地址',w.address,w.addresses);}
- const ll=options.landlord;if(ll&&!ll._deleted){const p=ll.rProperties?.[c.linkedPropertyIdx||0];if(p){add('連結物件社區',p.rCommunity);add('連結物件地址',p.rAddr);}}
+ const ll=options.landlord;if(ll&&!ll._deleted){const p=ll.rProperties?.[linkedIndex(c,ll)];if(p){add('連結物件社區',p.rCommunity);add('連結物件地址',p.rAddr);}}
  for(const log of live(c.contactLog))add('聯繫紀錄',log.memo);
  for(const item of live(c.schedules))add('行程',item.memo);
  for(const item of live(c.doneSchedules))add('已完成行程',item.memo);

@@ -11,7 +11,7 @@ function propertyLabel(c,p,type){const list=c[configs[type]?.[0]]||[],index=list
 function ref(c,p,type){if(type==='租案管理')type='房東';return {clientId:c.id||'',type,propertyKey:p.propertyKey||'',fingerprint:fingerprint(p,type),label:propertyLabel(c,p,type),address:p.rAddr||p.addr||''};}
 function token(r){return r?JSON.stringify([r.clientId,r.type,r.propertyKey||r.fingerprint]):'';}
 function entries(c,type,draft=false){
- if(type==='租客'){const id=draft?document.getElementById('f-linkedLandlordId').value:c.linkedLandlordId,index=draft?Number(document.getElementById('f-linkedPropertyIdx').value)||0:c.linkedPropertyIdx||0,owner=DB.find(x=>x.id===id&&!x._deleted);return owner&&owner.rProperties?.[index]?[{p:owner.rProperties[index],ref:ref(owner,owner.rProperties[index],'房東')}]:[];}
+ if(type==='租客'){const id=draft?document.getElementById('f-linkedLandlordId').value:c.linkedLandlordId,owner=DB.find(x=>x.id===id&&!x._deleted),index=draft?draftRentalIndex(owner):linkedIndex(c,owner);return owner&&owner.rProperties?.[index]?[{p:owner.rProperties[index],ref:ref(owner,owner.rProperties[index],'房東')}]:[];}
  const conf=configs[type];if(!conf)return [];
  const list=draft?window[conf[1]]():c[conf[0]]||[];
  return list.map(p=>({p,ref:ref(c,p,type)}));

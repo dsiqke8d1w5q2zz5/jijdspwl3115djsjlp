@@ -49,7 +49,7 @@ const polished=document.createElement('style');polished.textContent=`
 @container(max-width:330px){#fModal .deal-box .deal-fields{grid-template-columns:minmax(0,1fr)!important}#fModal .deal-box :is(.deal-area-row,.deal-price-row){grid-template-columns:minmax(0,1fr)}}
 `;document.head.append(polished);
 
-const number=v=>Number(String(v).replace(/[,，]/g,''));
+const number=v=>Number(priceText(v).replaceAll(',',''));
 const areaText=v=>String(v??'').trim()!==''&&Number.isFinite(number(v))?number(v).toFixed(2):String(v??'');
 window.dealTotals=function(d){
  const raw=v=>String(v??'').trim(),num=v=>raw(v)===''?NaN:number(v);

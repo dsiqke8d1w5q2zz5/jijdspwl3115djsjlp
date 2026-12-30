@@ -215,7 +215,7 @@ function setupFolderButtons(){
  if(heading&&!heading.querySelector('.edit-folder-button')){
   const button=document.createElement('button');button.type='button';button.className='edit-folder-button';button.textContent='房東資料夾';heading.classList.add('edit-folder-heading');heading.append(button);
   button.onclick=()=>{
-   const id=document.getElementById('f-linkedLandlordId').value,index=Number(document.getElementById('f-linkedPropertyIdx').value)||0;
+   const id=document.getElementById('f-linkedLandlordId').value,index=draftRentalIndex(dbById(id));
    const landlord=DB.find(c=>c.id===id&&!c._deleted);
    if(!landlord){showToast('請先連結房東與租案物件','warn');return;}
    const prop=landlord.rProperties?.[index],url=folderUrl(prop?.rpDriveUrl||'');

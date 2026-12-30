@@ -40,7 +40,7 @@
     if(e.name!=='QuotaExceededError'||value.length<=200000||!root.LZString)throw e;
     stored=prefix+root.LZString.compressToUTF16(value);localStorage.setItem('reCRM',stored);
    }
-   cachedStored=stored;cachedJSON=value;root.CRMCustomerStorage.failed=false;
+   cachedStored=stored;cachedJSON=value;root.CRMCustomerStorage.failed=false;return stored;
   }catch(e){root.CRMCustomerStorage.failed=true;throw e;}
  }
  root.CRMCustomerStorage={get,set,decode};
