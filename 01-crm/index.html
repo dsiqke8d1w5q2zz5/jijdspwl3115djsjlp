@@ -2261,8 +2261,11 @@ function _crmCanonical(value) {
     return JSON.stringify(value);
 }
 // 同步只保存有變動欄位的版本。列存在與否獨立記錄，避免舊副本復活已刪列。
-function clientLists() { return ['contactLog','bDemands','sProperties','rProperties','deals','dAddrs']; }
-function clientRowKey(list) { return list==='contactLog'?'logId':'propertyKey'; }
+function clientLists() { return ['history','contactLog','bDemands','sProperties','rProperties','deals','dAddrs']; }
+function clientRowKey(list) {
+    if(list==='history')return 'historyId';
+    return list==='contactLog'?'logId':'propertyKey';
+}
 function ensureClientIds(c,legacy=true) {
     for(const list of clientLists()){
         if(!Array.isArray(c[list]))continue;
@@ -2653,7 +2656,7 @@ var _ctEls = {}, _caEls = {};
 var CLOUD_URL = 'https://script.google.com/macros/s/AKfycbyKZfyP9__lWhLjsEtSvwrfZha-7mxeYzrfFCX0fDV7je4UPPOTAEJ1b1Gl0Q2rejpf/exec';
 var _syncTimer = null;
 function clientFields(a,b){
-    const skip=new Set([...clientLists(),'typeNotes','updatedAt','history','schedules','todos','searchReportEvents','doneSchedules','doneTodos','dismissed']);
+    const skip=new Set([...clientLists(),'typeNotes','updatedAt','schedules','todos','searchReportEvents','doneSchedules','doneTodos','dismissed']);
     return [...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>!k.startsWith('_')&&!skip.has(k));
 }
 function clientRows(c,list){
@@ -2726,6 +2729,7 @@ function mergeClientChanges(base,local,remote,useCloud){
                 rows.push(row);
             }
         }
+        if(list==='history'&&rows.length>order[0].size)rows.sort((r,s)=>String(r.time||'').localeCompare(String(s.time||'')));
         if(list==='contactLog'&&rows.length>Math.max(x.size,y.size))rows.sort((r,s)=>String(s.time||'').localeCompare(String(r.time||'')));
         if(rows.length||base[list]||versions[JSON.stringify([list])])base[list]=rows;
     }
@@ -3666,17 +3670,22 @@ var FIELD_LABELS = {
     devType:'出售/出租', dCommunity:'社區(開發)', dAddr:'地址(開發)'
 };
 
-var _historyClientId = null;
+var _historyView = null;
 function showHistory(id) {
-    _historyClientId = id;
-    var c = DB.find(function(x) { return x.id === id; });
-    if (!c || !c.history || !c.history.length) return;
+    const c=DB.find(x=>x.id===id&&!x._deleted);
+    if(!c?.history?.length){closeHistory();return;}
+    ensureClientIds({history:c.history});
+    const versions=new Map();
+    for(const row of c.history){
+        const key=String(row.historyId);
+        versions.set(key,versions.has(key)?null:actionRecordVersion(row));
+    }
+    _historyView={id,versions};
     document.getElementById('historyTitle').textContent = c.name + ' — 修改歷程';
     document.getElementById('btnHistDel').style.display = 'none';
     var list = c.history.slice().reverse();
     var listEl = document.getElementById('historyList');
-    listEl.innerHTML = list.map(function(h, dispIdx) {
-        var realIdx = c.history.length - 1 - dispIdx;
+    listEl.innerHTML = list.map(function(h) {
         var time = toROCDateTime(h.time);
         var details = '';
         if (h.type === 'create') {
@@ -3697,31 +3706,48 @@ function showHistory(id) {
             }).join('');
         }
         return '<div class="history-item" style="display:flex;gap:8px;align-items:flex-start">' +
-            '<input type="checkbox" data-hist-idx="'+realIdx+'" style="width:16px;height:16px;flex-shrink:0;margin-top:2px">' +
+            '<input type="checkbox" data-history-id="'+esc(h.historyId)+'" aria-label="選取 '+esc(time)+' 的修改歷程" style="width:16px;height:16px;flex-shrink:0;margin-top:2px">' +
             '<div style="flex:1"><div class="history-time">' + esc(time) + '</div>' + details + '</div></div>';
     }).join('');
     if (listEl._hcHandler) listEl.removeEventListener('change', listEl._hcHandler);
     listEl._hcHandler = function() {
-        var checked = listEl.querySelectorAll('input[data-hist-idx]:checked').length;
+        var checked = listEl.querySelectorAll('input[data-history-id]:checked').length;
         document.getElementById('btnHistDel').style.display = checked ? 'flex' : 'none';
     };
     listEl.addEventListener('change', listEl._hcHandler);
     document.getElementById('hModal').style.display = 'flex';
 }
-function closeHistory() { document.getElementById('hModal').style.display = 'none'; }
+function closeHistory() {
+    _historyView=null;
+    document.getElementById('hModal').style.display='none';
+}
 function deleteCheckedHistory() {
-    if (!_historyClientId) return;
-    var c = DB.find(function(x){ return x.id === _historyClientId; });
-    if (!c || !c.history) return;
-    var checks = document.querySelectorAll('#historyList input[data-hist-idx]:checked');
-    if (!checks.length) return;
-    var idxs = [];
-    checks.forEach(function(cb){ idxs.push(parseInt(cb.getAttribute('data-hist-idx'))); });
-    idxs.sort(function(a,b){ return b-a; });
-    idxs.forEach(function(idx){ c.history.splice(idx, 1); });
+    if(!_historyView)return;
+    const {id,versions}=_historyView;
+    const checks=document.querySelectorAll('#historyList input[data-history-id]:checked');
+    if(!checks.length)return;
+    const selected=new Set(Array.from(checks,cb=>cb.dataset.historyId));
+    const owners=DB.filter(x=>x.id===id&&!x._deleted);
+    const c=owners.length===1?owners[0]:null;
+    const rows=Array.isArray(c?.history)?c.history:[];
+    const current=new Map();
+    for(const row of rows){
+        const key=String(row.historyId);
+        current.set(key,current.has(key)?null:row);
+    }
+    // 整批核對通過才變更資料，避免部分刪除或誤刪同步後移位的紀錄。
+    if(selected.size!==checks.length||Array.from(selected).some(key=>{
+        const row=current.get(key);
+        return !row||!versions.get(key)||actionRecordVersion(row)!==versions.get(key);
+    })){
+        if(rows.length)showHistory(id);else closeHistory();
+        showToast('勾選的歷程已變更或無法辨識，這次沒有刪除任何紀錄。請重新核對','warn',8000);
+        return;
+    }
+    c.history=rows.filter(row=>!selected.has(String(row.historyId)));
     if(!commitCustomerAction())return false;
     if (c.history.length) {
-        showHistory(_historyClientId);
+        showHistory(id);
     } else {
         closeHistory();
     }
@@ -11038,7 +11064,7 @@ function updateEditNav() {
 function saveClient() {
     if(editId&&clientEditSnapshot?.id===editId){
         const latest=DB.find(x=>x.id===editId&&!x._deleted);
-        const keys=['typeNotes',...clientLists().filter(k=>k!=='contactLog'),...clientFields(clientEditSnapshot,latest||{}).filter(k=>k!=='lastContact')];
+        const keys=['typeNotes',...clientLists().filter(k=>k!=='contactLog'&&k!=='history'),...clientFields(clientEditSnapshot,latest||{}).filter(k=>k!=='lastContact')];
         if(!latest||keys.some(k=>_crmCanonical(latest[k])!==_crmCanonical(clientEditSnapshot[k]))){
             showToast('客戶資料已更新，請先複製輸入內容，再重新開啟核對','warn',9000);
             return;
