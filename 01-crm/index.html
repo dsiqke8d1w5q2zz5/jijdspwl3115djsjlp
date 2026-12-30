@@ -7675,7 +7675,16 @@ function buildRecurOptions(sel) {
 function _fmtDateISO(d) {
     return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 }
-function calcNextRecurDate(dateStr, rule) {
+// 先移到目標月份的第一天，避免 1/31 直接切到 2 月時溢位到 3 月。
+function nextMonthlyDate(date,months,day) {
+    if(!Number.isInteger(day)||day<1||day>31||!Number.isInteger(months)||months<1)return null;
+    const target=new Date(date.getFullYear(),date.getMonth()+months,1);
+    if(!Number.isFinite(target.getTime()))return null;
+    const lastDay=new Date(target.getFullYear(),target.getMonth()+1,0).getDate();
+    target.setDate(Math.min(day,lastDay));
+    return _fmtDateISO(target);
+}
+function calcNextRecurDate(dateStr, rule, monthlyDay) {
     if (!rule || !dateStr) return null;
     var d = new Date(dateStr + 'T00:00:00');
     // 自訂規則：custom:Nu 或 custom:Nw:0,1,3
@@ -7710,9 +7719,7 @@ function calcNextRecurDate(dateStr, rule) {
             while (d.getDay() !== mwDow) d.setDate(d.getDate() + 1);
             d.setDate(d.getDate() + (mwNth - 1) * 7);
         } else if (unit === 'm') {
-            var mday = parts[1] ? parseInt(parts[1]) : 0;
-            d.setMonth(d.getMonth() + num);
-            if (mday) { var maxDay = new Date(d.getFullYear(), d.getMonth()+1, 0).getDate(); d.setDate(Math.min(mday, maxDay)); }
+            return nextMonthlyDate(d,num,parts[1]?Number(parts[1]):(monthlyDay??d.getDate()));
         } else if (unit === 'y') {
             d.setFullYear(d.getFullYear() + num);
         } else {
@@ -7734,8 +7741,7 @@ function calcNextRecurDate(dateStr, rule) {
             d.setDate(d.getDate() + 14);
             break;
         case 'monthly_day':
-            d.setMonth(d.getMonth() + 1);
-            break;
+            return nextMonthlyDate(d,1,monthlyDay??d.getDate());
         case 'monthly_weekday': {
             var dow = d.getDay();
             var nth = Math.ceil(d.getDate() / 7);
@@ -8218,6 +8224,7 @@ function getSchedules() {
         var obj = { ...(row._originalSchedule||{}), date:date, time:time, memo:memo, schedType:schedType, propertyRef:readScheduleProperty(row) };
         obj.remind = ScheduleReminders.read(row);
         if(obj.remind && (!row._originalSchedule?.remind || row._originalSchedule.date!==date || row._originalSchedule.time!==time))obj.reminderSetAt=_nowISO();
+        if(row._originalSchedule?.date!==date||row._originalSchedule?.recurrence!==recurrence)delete obj.monthlyDay;
         if (recurrence) obj.recurrence = recurrence; else delete obj.recurrence;
         if (date || time || memo) r.push(obj);
     });
@@ -8327,6 +8334,7 @@ function quickSchedule(clientId, prefillDate, prefillTime, prefillMemo, prefillT
             if(!row)return;
             const remind=ScheduleReminders.read(box);
             if(remind&&(!row.remind||row.date!==date||row.time!==time))row.reminderSetAt=_nowISO();
+            if(row.date!==date||row.recurrence!==_qsRecur)delete row.monthlyDay;
             Object.assign(row,{remind,date,time,memo,schedType:_qsType,propertyRef:readScheduleProperty(box),updatedAt:_nowISO()});
             if (_qsRecur) row.recurrence=_qsRecur; else delete row.recurrence;
         } else {
@@ -8454,13 +8462,17 @@ function applyScheduleAction(action,owner,row,editedMemo) {
         if(!owner.todos)owner.todos=[];
         owner.todos.push({id:_newTodoId(),propertyRef,schedType,memo,addedAt:now,updatedAt:now});
     }else if(action==='complete'&&recurrence){
-        nextDate=calcNextRecurDate(date,recurrence);
+        // 每月同日沿用最初指定日，短月只調整當次日期。
+        const monthlyDay=recurrence==='monthly_day'||/^custom:\d+m:?$/.test(recurrence)
+            ? (row.monthlyDay??Number(date.slice(-2))) : undefined;
+        nextDate=calcNextRecurDate(date,recurrence,monthlyDay);
         if(!nextDate||nextDate<=date){
             showToast('無法計算下一次日期，請檢查重複設定。原行程已保留','warn');
             return false;
         }
         const next={id:_newSchedId(),date:nextDate,time,memo,recurrence,propertyRef,schedType,
             remind:row.remind===true,reminderSetAt:now,updatedAt:now};
+        if(monthlyDay!==undefined)next.monthlyDay=monthlyDay;
         if(recurrence==='daily'||recurrence==='custom:1d')next.hideBeforeDate=nextDate;
         owner.schedules.push(next);
     }else if(action==='complete'){
@@ -9239,6 +9251,7 @@ function addPersonalSchedule(editId) {
         var _psRecurEl = document.getElementById('ps-recur'); var _psRecur = _psRecurEl ? _psRecurEl.value : '';
         var _psTypeEl = document.getElementById('ps-type'); var _psType = _psTypeEl ? _psTypeEl.value : '';
         var _psObj = { ...ps, remind:ScheduleReminders.read(box), reminderSetAt:ps.remind&&ps.date===date&&ps.time===time?ps.reminderSetAt||ps.updatedAt:_nowISO(), date:date, time:time, memo:memo, updatedAt:_nowISO() };
+        if(ps.date!==date||ps.recurrence!==_psRecur)delete _psObj.monthlyDay;
         if (_psRecur) _psObj.recurrence = _psRecur; else delete _psObj.recurrence;
         if (_psType) _psObj.schedType = _psType; else delete _psObj.schedType;
 
