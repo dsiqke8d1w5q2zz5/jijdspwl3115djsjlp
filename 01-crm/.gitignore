@@ -1,0 +1,22 @@
+# Private customer exports and local connection settings
+*.[cC][sS][vV]
+!/tests/presale-sample.csv
+*.xlsx
+*.xls
+*.gsheet
+*.vcf
+*.sqlite*
+*.db
+*.bak
+.env*
+*.pem
+*.key
+# Only the web manifest belongs at the root as JSON.
+/*.[jJ][sS][oO][nN]
+!/manifest.json
+*backup*.json
+*Backup*.json
+*備份*.json
+*連線設定*.json
+customers_*
+crm_backup*
