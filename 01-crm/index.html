@@ -2290,20 +2290,40 @@ function migrateDB() {
     });
     DB.forEach(function(c){ if (c._system) return; if (c.status === '待聯絡') c.status = ''; });
     // 為 schedules / todos / doneSchedules / doneTodos 補 id，確保跨裝置合併可用穩定 key
-    function _fingerprint(s) { return 's_' + _hashStr((s.date||'') + '|' + (s.time||'') + '|' + (s.memo||'')+(s.propertyRef?'|'+JSON.stringify(s.propertyRef):'')); }
     function _todoFingerprint(t) { return 't_' + _hashStr((t.addedAt||'') + '|' + (t.memo||'')); }
     DB.forEach(function(c) {
-        if (c.schedules) c.schedules.forEach(function(s){ if (!s.id) s.id = _fingerprint(s); });
+        if (c.schedules) c.schedules.forEach(function(s){ if (!s.id) s.id = legacyScheduleId(s,false); });
         if (c.todos) c.todos.forEach(function(t){ if (!t.id) t.id = _todoFingerprint(t); });
         if (c._system && c.id === '_personalSchedules') {
-            if (c.schedules) c.schedules.forEach(function(s){ if (!s.id) s.id = _fingerprint(s); });
+            if (c.schedules) c.schedules.forEach(function(s){ if (!s.id) s.id = legacyScheduleId(s,false); });
             if (c.todos) c.todos.forEach(function(t){ if (!t.id) t.id = _todoFingerprint(t); });
-            if (c.doneSchedules) c.doneSchedules.forEach(function(s){ if (!s.id) s.id = _fingerprint(s) + '_d' + (s.doneAt||''); });
+            if (c.doneSchedules) c.doneSchedules.forEach(function(s){ if (!s.id) s.id = legacyScheduleId(s,true); });
             if (c.doneTodos) c.doneTodos.forEach(function(t){ if (!t.id) t.id = _todoFingerprint(t) + '_d' + (t.doneAt||''); });
         }
     });
 }
 // 短 hash：給遷移用的穩定指紋（非加密用途）
+// Never collapse distinct schedule IDs just because their displayed text matches.
+function legacyScheduleId(s, done) {
+    const ref=s.propertyRef;
+    const identity=[s.date||'',s.time||'',s.memo||'',s.clientId||'',s.schedType||'',
+        ref?.propertyKey || ref || null,s.recurrence||'',done?s.doneAt||'':''];
+    return 's_legacy_'+_hashStr(_crmCanonical(identity))+(done?'_done':'');
+}
+function mergeScheduleRows(local, remote, done=false) {
+    const rows=new Map();
+    for(const group of [local, remote]) {
+        if(!Array.isArray(group))continue;
+        for(const item of group){
+            if(!item)continue;
+            const id=item.id||legacyScheduleId(item,done);
+            const old=rows.get(id), time=item.updatedAt||'', oldTime=old?.updatedAt||'';
+            if(!old||time>oldTime||(time===oldTime&&item._deleted&&!old._deleted))
+                rows.set(id,item.id?item:{...item,id});
+        }
+    }
+    return [...rows.values()];
+}
 function _hashStr(s) {
     var h = 5381; s = String(s||'');
     for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
@@ -3049,9 +3069,9 @@ function autoFetchCloud(force, onDone) {
                     // 特殊紀錄 _personalSchedules：子陣列合併，updatedAt 不適用
                     if (cc._system && cc.id === '_personalSchedules') {
                         var rec = { id:'_personalSchedules', _system:true };
-                        rec.schedules = _mergeItemArr(local.schedules, cc.schedules);
+                        rec.schedules = mergeScheduleRows(local.schedules, cc.schedules);
                         rec.todos = _mergeItemArr(local.todos, cc.todos);
-                        rec.doneSchedules = _mergeItemArr(local.doneSchedules, cc.doneSchedules);
+                        rec.doneSchedules = mergeScheduleRows(local.doneSchedules, cc.doneSchedules,true);
                         rec.doneTodos = _mergeItemArr(local.doneTodos, cc.doneTodos);
                         // dismissed 物件：聯集（只要任一端 true 就 true）
                         var d = {};
@@ -3073,7 +3093,7 @@ function autoFetchCloud(force, onDone) {
                     var useCloud = !lTime || (cTime && cTime > lTime);
                     var base = useCloud ? cc : local;
                     // 一般客戶：對 schedules / todos 做子陣列合併（保留雙方較新的變更）
-                    base.schedules = _mergeItemArr(local.schedules, cc.schedules);
+                    base.schedules = mergeScheduleRows(local.schedules, cc.schedules);
                     base.searchReportEvents = _mergeItemArr(local.searchReportEvents, cc.searchReportEvents).map(function(row){
                         var a=(local.searchReportEvents||[]).find(function(x){return x.id===row.id;})||{}, b=(cc.searchReportEvents||[]).find(function(x){return x.id===row.id;})||{};
                         return {...row,marketEvents:{...a.marketEvents,...b.marketEvents},matchEvents:{...a.matchEvents,...b.matchEvents}};
@@ -12357,10 +12377,10 @@ function closeVcfModal() {
 }
 
 // ── 清理重複行程 ──
-// 把所有客戶和個人行程的 schedules/todos/doneSchedules，按「內容鍵」
-// (date+time+memo+doneAt / addedAt+memo) 去重，同鍵只留 updatedAt 最新者。
-// 這會把兩裝置因為 id 不一致造成「活版+軟刪版並存」的髒資料修乾淨，
-// 之後 widget 和 app 都不會再看到已完成的行程跑回來顯示過期。
+function cleanedScheduleRows(items,done) {
+    const arr=mergeScheduleRows(items,[],done);
+    return {arr,removed:items.length-arr.length};
+}
 function _cleanupItemArr(arr, keyFn) {
     if (!Array.isArray(arr)) return { arr: arr || [], removed: 0 };
     var map = {};
@@ -12386,12 +12406,12 @@ function _cleanupItemArr(arr, keyFn) {
     return { arr: result, removed: arr.length - result.length };
 }
 function cleanupDuplicateSchedules() {
-    confirmAction('清理重複行程\n\n這會檢查所有客戶與個人行程，把因為跨裝置同步產生的重複筆（同日期、同時間、同事項）只保留最新那筆。\n\n確定執行？', function() {
+    confirmAction('清理重複行程\n\n這會檢查所有客戶與個人行程，同一行程編號只保留最新版本，不同編號分開保留。此操作也會清理重複待辦。\n\n確定執行？', function() {
         var schedRemoved = 0, todoRemoved = 0, doneSchedRemoved = 0, doneTodoRemoved = 0;
         DB.forEach(function(c) {
             if (c._system) return;
             if (Array.isArray(c.schedules)) {
-                var r = _cleanupItemArr(c.schedules, function(s){ return 's_' + (s.date||'') + '|' + (s.time||'') + '|' + (s.memo||'') + '|' + JSON.stringify(s.propertyRef||null) + '|' + (s.doneAt||''); });
+                var r = cleanedScheduleRows(c.schedules,false);
                 c.schedules = r.arr;
                 schedRemoved += r.removed;
             }
@@ -12405,7 +12425,7 @@ function cleanupDuplicateSchedules() {
         var psRec = DB.find(function(c){ return c.id === '_personalSchedules'; });
         if (psRec) {
             if (Array.isArray(psRec.schedules)) {
-                var r3 = _cleanupItemArr(psRec.schedules, function(s){ return 's_' + (s.date||'') + '|' + (s.time||'') + '|' + (s.memo||''); });
+                var r3 = cleanedScheduleRows(psRec.schedules,false);
                 psRec.schedules = r3.arr;
                 schedRemoved += r3.removed;
             }
@@ -12415,7 +12435,7 @@ function cleanupDuplicateSchedules() {
                 todoRemoved += r4.removed;
             }
             if (Array.isArray(psRec.doneSchedules)) {
-                var r5 = _cleanupItemArr(psRec.doneSchedules, function(s){ return 'ds_' + (s.date||'') + '|' + (s.time||'') + '|' + (s.memo||'') + '|' + JSON.stringify(s.propertyRef||null) + '|' + (s.doneAt||''); });
+                var r5 = cleanedScheduleRows(psRec.doneSchedules,true);
                 psRec.doneSchedules = r5.arr;
                 doneSchedRemoved += r5.removed;
             }
