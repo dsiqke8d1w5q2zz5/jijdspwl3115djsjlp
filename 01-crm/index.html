@@ -8368,55 +8368,99 @@ function confirmAction(msg, onConfirm, opts) {
     }
 }
 
-function completeSchedule(clientId, date, time, scheduleId) {
-    var _c = DB.find(function(x){ return x.id === clientId; });
-    if (!_c || !_c.schedules) return;
-    var _s = _c.schedules.find(function(s) {
-        return !s._deleted && (scheduleId ? s.id === scheduleId : s.date === date && (s.time||'') === (time||''));
-    });
-    var _prefill = _s ? (_s.memo || '') : '';
-    confirmAction('確定完成此行程？', function(editedMemo) {
-        var c = DB.find(function(x){ return x.id === clientId; });
-        if (!c || !c.schedules) return;
-        var found = c.schedules.find(function(s) {
-            return !s._deleted && (scheduleId ? s.id === scheduleId : s.date === date && (s.time||'') === (time||''));
-        });
-        if (!found) return;
-        var memo = (typeof editedMemo === 'string') ? editedMemo : (found.memo || '');
-        var recurrence = found.recurrence || '';
-        var schedType = found.schedType || '';
-        // 只軟刪命中的那一筆（透過 id），不要牽連到同日同時段其他 memo 的行程
-        found._deleted = true;
-        found.updatedAt = _nowISO();
-        // 循環行程：自動產生下一筆（僅「每天」循環需等到隔日 00:00 才顯示）
-        if (recurrence) {
-            var nextDate = calcNextRecurDate(date, recurrence);
-            if (nextDate) {
-                var nextObj = { remind:found.remind===true, reminderSetAt:_nowISO(), propertyRef:found.propertyRef, id:_newSchedId(), date:nextDate, time:time, memo:memo, recurrence:recurrence, updatedAt:_nowISO() };
-                if (recurrence === 'daily' || recurrence === 'custom:1d') nextObj.hideBeforeDate = nextDate;
-                if (schedType) nextObj.schedType = schedType;
-                c.schedules.push(nextObj);
-                showToast('已產生下一筆循環行程：' + isoToROC(nextDate), 'ok');
+function completeSchedule(clientId,date,time,scheduleId) {
+    confirmScheduleAction('complete',clientId,scheduleId,date,time);
+}
+function completePersonalSchedule(id) {
+    confirmScheduleAction('complete','_personalSchedules',id);
+}
+function deleteSchedule(clientId,date,time,scheduleId) {
+    confirmScheduleAction('delete',clientId,scheduleId,date,time);
+}
+function deletePersonalSchedule(id) {
+    confirmScheduleAction('delete','_personalSchedules',id);
+}
+function scheduleToTodo(clientId,date,time,scheduleId) {
+    confirmScheduleAction('todo',clientId==='_ps'?'_personalSchedules':clientId,scheduleId,date,time);
+}
+
+// 日期時間只用於開啟時辨識舊入口。確認時必須是原客戶、原識別碼、原版本。
+function confirmScheduleAction(action,ownerId,id,date,time) {
+    const owner=DB.find(c=>c.id===ownerId&&!c._deleted);
+    const wasArchived=!!owner?.archived;
+    if(!owner)return showToast('找不到原行程所屬的清單，請重新核對','warn');
+    if(!id&&date){
+        const rows=(owner.schedules||[]).filter(r=>!r._deleted&&r.date===date&&(r.time||'')===(time||''));
+        if(rows.length===1)id=rows[0].id;
+    }
+    const source=resolveScheduleEdit(ownerId,id);
+    if(!source)return;
+    if(date&&(source.date!==date||(source.time||'')!==(time||''))){
+        return showToast('行程時間已更新，請重新開啟清單核對','warn');
+    }
+    if(action==='todo'&&source.recurrence)return showToast('重複行程不能直接轉待辦，請先編輯行程','warn');
+    const version=actionRecordVersion(source);
+    const messages={complete:'確定完成此行程？',delete:'確定刪除此行程？',todo:'將此行程轉為待辦（會取消日期）？'};
+    const options=action==='complete'?{editPrefill:source.memo||'',editLabel:'行程內容（可修改）'}:{};
+    confirmAction(messages[action],function(editedMemo){
+        const current=DB.find(c=>c.id===ownerId&&!c._deleted);
+        if(!current||!!current.archived!==wasArchived){
+            showToast('原行程所屬的清單已變更，未儲存變更','warn');
+            return false;
+        }
+        const row=resolveScheduleEdit(ownerId,id);
+        if(!row)return false;
+        if(actionRecordVersion(row)!==version){
+            showToast('行程已更新，操作已停止。請保留輸入並重新開啟核對','warn',8000);
+            return false;
+        }
+        return applyScheduleAction(action,current,row,editedMemo);
+    },options);
+}
+
+function applyScheduleAction(action,owner,row,editedMemo) {
+    const personal=owner.id==='_personalSchedules';
+    const now=new Date(Math.max(Date.now(),(Date.parse(row.updatedAt)||0)+1)).toISOString();
+    const {date,time,propertyRef,schedType,recurrence}=row;
+    const memo=typeof editedMemo==='string'?editedMemo:(row.memo||'');
+    let nextDate;
+    if(action==='todo'){
+        if(!owner.todos)owner.todos=[];
+        owner.todos.push({id:_newTodoId(),propertyRef,schedType,memo,addedAt:now,updatedAt:now});
+    }else if(action==='complete'&&recurrence){
+        nextDate=calcNextRecurDate(date,recurrence);
+        if(!nextDate||nextDate<=date){
+            showToast('無法計算下一次日期，請檢查重複設定。原行程已保留','warn');
+            return false;
+        }
+        const next={id:_newSchedId(),date:nextDate,time,memo,recurrence,propertyRef,schedType,
+            remind:row.remind===true,reminderSetAt:now,updatedAt:now};
+        if(recurrence==='daily'||recurrence==='custom:1d')next.hideBeforeDate=nextDate;
+        owner.schedules.push(next);
+    }else if(action==='complete'){
+        const records=_getPSRecord();
+        if(!DB.includes(records))return false;
+        if(!records.doneSchedules)records.doneSchedules=[];
+        records.doneSchedules.unshift({id:_newSchedId(),clientId:personal?'':owner.id,
+            clientName:personal?'個人行程':owner.name,personal,date,time,memo,propertyRef,schedType,
+            doneAt:now,updatedAt:now});
+        if(!personal){
+            if(!owner.history)owner.history=[];
+            owner.history.push({type:'schedule_done',time:now,detail:'【已完成行程】'+isoToROC(date)+(time?' '+time:'')+(memo?' '+memo:'')});
+            const automatic=/^(inventory-watch:|buyer-match:)/.test(row.id||'')||!!row.marketEvents;
+            if(!automatic){
+                if(!owner.contactLog)owner.contactLog=[];
+                owner.contactLog.unshift({date,memo:(time?time+' ':'')+(memo||'行程完成'),time:now});
+                owner.lastContact=now;
             }
         }
-        if (!recurrence) {
-            if (!c.history) c.history = [];
-            c.history.push({ type:'schedule_done', time:new Date().toISOString(), detail:'【已完成行程】' + isoToROC(date) + (time ? ' ' + time : '') + (memo ? ' ' + memo : '') });
-            // 完成行程時自動寫入聯繫紀錄
-            var automaticMarketReminder = /^(inventory-watch:|buyer-match:)/.test(found.id || '') || !!found.marketEvents;
-            if (!automaticMarketReminder) {
-                if (!c.contactLog) c.contactLog = [];
-                var _logMemo = (time ? time + ' ' : '') + (memo || '行程完成');
-                c.contactLog.unshift({ date:date, memo:_logMemo, time:new Date().toISOString() });
-                c.lastContact = new Date().toISOString();
-            }
-            // _addDoneSchedule 會自己 persistAndSyncNow，不需在外層重推
-            if(!_addDoneSchedule({ propertyRef:found.propertyRef, schedType:found.schedType, id:_newSchedId(), clientId:clientId, clientName:c.name, date:date, time:time, memo:memo, doneAt:new Date().toISOString(), updatedAt:_nowISO() }))return false;
-        } else {
-            if(!commitCustomerAction(true))return false;
-        }
-        render();
-    }, { editPrefill: _prefill, editLabel: '行程內容（可修改）' });
+    }
+    row._deleted=true;
+    row.updatedAt=now;
+    if(!commitCustomerAction(true))return false;
+    render();
+    if(nextDate)showToast('已產生下一筆循環行程：'+isoToROC(nextDate),'ok');
+    if(action==='todo')showToast('已轉為待辦','ok');
 }
 
 // ── 快速新增聯繫紀錄 ──
@@ -8581,13 +8625,6 @@ function _dismissAlert(key, msg) {
 }
 function _isDismissed(key) { return !!(_getPSRecord().dismissed || {})[key]; }
 function _getDoneSchedules() { return _liveItems(_getPSRecord().doneSchedules || []); }
-function _addDoneSchedule(item) {
-    var rec = _getPSRecord();
-    if (!rec.doneSchedules) rec.doneSchedules = [];
-    rec.doneSchedules.unshift(item);
-    return commitCustomerAction(true);
-}
-
 // ── 待辦事項 ──
 function _getPT() { return _getPSRecord().todos || (_getPSRecord().todos = []); }
 function _savePT(arr) { _getPSRecord().todos = arr; return commitCustomerAction(true); }
@@ -8601,14 +8638,6 @@ function _addDoneTodo(item) {
 function _newTodoId() { return 't_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
 function _newSchedId() { return 's_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
 function _nowISO() { return new Date().toISOString(); }
-// 軟刪：把 id 對應項標記 _deleted 並更新 updatedAt；若找不到 id（舊資料）就 fallback 真刪
-function _softDeleteById(arr, id) {
-    if (!arr || !id) return arr || [];
-    var hit = false;
-    arr.forEach(function(x){ if (x.id === id) { x._deleted = true; x.updatedAt = _nowISO(); hit = true; } });
-    if (!hit) return arr; // 沒有 id 時呼叫端自行處理
-    return arr;
-}
 // 讀取端：過濾掉 _deleted
 function isAutomaticSearchReminder(x) {
  return (!!x.marketEvents && String(x.id||'').startsWith('inventory-watch:') && /^(?:庫存行情｜.*：)?(?:(?:新發現刊登|降價|新公布成交|成交更正|疑似下架|其中一筆疑似下架|新確認下架|其中一筆已下架|重新上架)\d+筆)(?:、(?:新發現刊登|降價|新公布成交|成交更正|疑似下架|其中一筆疑似下架|新確認下架|其中一筆已下架|重新上架)\d+筆)*$/.test(x.memo||'')) || (!!x.matchEvents && String(x.id||'').startsWith('buyer-match:') && /^有 (?:New、Down|New|Down) 物件$/.test(x.memo||''));
@@ -8970,44 +8999,6 @@ function todoToSchedule(todoId,ownerId) {
     };
 }
 
-// 近期行程轉待辦：直接轉，不需彈窗（日期丟掉，memo 保留）
-function scheduleToTodo(clientId, date, time, scheduleId) {
-    confirmAction('將此行程轉為待辦（會取消日期）？', function() {
-        var personal = clientId === '_ps';
-        var c = personal ? null : DB.find(function(x){ return x.id === clientId && !x._deleted; });
-        var arr = personal ? _getPS() : (c && c.schedules) || [];
-        // 日期與時間不唯一，尤其是同一天未填時間的個人行程。
-        // 有識別碼時絕不退回日期比對；舊資料只允許唯一匹配。
-        var matches = arr.filter(function(s){
-            return !s._deleted && (scheduleId ? s.id === scheduleId : s.date === date && (s.time||'') === (time||''));
-        });
-        if (matches.length !== 1) {
-            showToast('無法唯一確認這筆行程，請重新整理後再操作；資料未變更', 'warn');
-            return;
-        }
-        var found = matches[0];
-        if (found.recurrence) {
-            showToast('重複行程不能直接轉待辦，請先編輯行程', 'warn');
-            return;
-        }
-        var now = _nowISO();
-        var todo = { id:_newTodoId(), propertyRef:found.propertyRef, schedType:found.schedType, memo:found.memo||'', addedAt:now, updatedAt:now };
-        found._deleted = true; found.updatedAt = now;
-        if (personal) {
-            var pt = _getPT();
-            pt.push(todo);
-            _getPSRecord().schedules = arr;
-            _getPSRecord().todos = pt;
-        } else {
-            if (!c.todos) c.todos = [];
-            c.todos.push(todo);
-        }
-        if(!commitCustomerAction(true))return false;
-        render();
-        showToast('已轉為待辦', 'ok');
-    });
-}
-
 // 已完成待辦列表
 function showDoneTodos() {
     var overlay = document.createElement('div');
@@ -9264,57 +9255,6 @@ function addPersonalSchedule(editId) {
 
 function editPersonalSchedule(id) { if(!id)return showToast('缺少行程識別碼，請重新開啟清單','warn'); addPersonalSchedule(id); }
 
-function completePersonalSchedule(id) {
-    var _arr = _getPS();
-    var _orig = _arr.find(function(s){ return s.id === id && !s._deleted; });
-    var _prefill = _orig ? (_orig.memo || '') : '';
-    confirmAction('確定完成此行程？', function(editedMemo) {
-        var arr = _getPS();
-        var item = arr.find(function(s){ return s.id === id && !s._deleted; });
-        if (!item) return;
-        var memo = (typeof editedMemo === 'string') ? editedMemo : (item.memo || '');
-        // 循環行程：保留原筆並產生下一筆（同一 id 更新 date，並新增一筆舊日期的歷史記錄？這裡採用：軟刪舊筆、推下一筆）
-        _softDeleteById(arr, id);
-        if (item.recurrence) {
-            var nextDate = calcNextRecurDate(item.date, item.recurrence);
-            if (nextDate) {
-                var nextObj = { remind:item.remind===true, reminderSetAt:_nowISO(), id:_newSchedId(), date:nextDate, time:item.time, memo:memo, recurrence:item.recurrence, updatedAt:_nowISO() };
-                if (item.recurrence === 'daily' || item.recurrence === 'custom:1d') nextObj.hideBeforeDate = nextDate;
-                arr.push(nextObj);
-                showToast('已產生下一筆循環行程：' + isoToROC(nextDate), 'ok');
-            }
-        } else {
-            // 非循環行程：加入已完成列表（直接修改 rec，避免 _addDoneSchedule 內另起一次 persist）
-            var rec = _getPSRecord();
-            if (!rec.doneSchedules) rec.doneSchedules = [];
-            rec.doneSchedules.unshift({ id:_newSchedId(), clientId:'', clientName:'個人行程', date:item.date, time:item.time, memo:memo, doneAt:new Date().toISOString(), personal:true, updatedAt:_nowISO() });
-        }
-        // schedules 已被上面就地修改，_savePS 會把指標寫回並觸發一次同步（含 doneSchedules 新增）
-        if(!_savePS(arr))return false;
-        render();
-    }, { editPrefill: _prefill, editLabel: '行程內容（可修改）' });
-}
-function deletePersonalSchedule(id) {
-    confirmAction('確定刪除此行程？', function() {
-        var arr = _getPS();
-        _softDeleteById(arr, id);
-        if(!_savePS(arr))return false;
-        render();
-    });
-}
-function deleteSchedule(clientId, date, time, scheduleId) {
-    confirmAction('確定刪除此行程？', function() {
-        var c = DB.find(function(x){ return x.id === clientId; });
-        if (!c || !c.schedules) return;
-        c.schedules.forEach(function(s) {
-            if (!s._deleted && (scheduleId ? s.id === scheduleId : s.date === date && (s.time||'') === (time||''))) {
-                s._deleted = true; s.updatedAt = _nowISO();
-            }
-        });
-        if(!commitCustomerAction(true))return false;
-        render();
-    });
-}
 // ── 全部行程 ──
 function _getAllFutureSchedules() {
     var todayISO = localDateISO();
