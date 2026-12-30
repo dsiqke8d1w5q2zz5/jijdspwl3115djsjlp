@@ -243,7 +243,7 @@
         return compactPropertyAddress(address)||address||'物件 '+(i+1);
     }
     function row(label,value){return value===undefined||value===null||value===''?'':dRow(esc(label),String(value));}
-    function link(label,value){if(!value)return '';try{const u=new URL(value);if(!['https:','http:'].includes(u.protocol))return row(label,value);return '<div class="det-row"><span class="det-key">'+esc(label)+'</span><span class="det-val"><a target="_blank" rel="noopener noreferrer" href="'+esc(u.href)+'">開啟物件資料夾</a></span></div>';}catch{return row(label,value);}}
+    function link(label,value){if(!value)return '';try{const href=CRMPrivacy.folder(value);if(!href)return row(label,'請重新確認資料夾連結');const u=new URL(href);return '<div class="det-row"><span class="det-key">'+esc(label)+'</span><span class="det-val"><a target="_blank" rel="noopener noreferrer" href="'+esc(u.href)+'">開啟物件資料夾</a></span></div>';}catch{return row(label,value);}}
     function history(label,list){return (list||[]).map((h,i)=>({h,i})).sort((a,b)=>String(b.h.date||b.h.time||'').localeCompare(String(a.h.date||a.h.time||''))||b.i-a.i).map(({h,i})=>{
         const amount=h.value==null?'':String(h.value).trim(),value=['開價歷程','底價歷程'].includes(label)&&/^\d[\d,]*(?:\.\d+)?$/.test(amount)?amount+'萬':h.value;
         const content=[value,h.action,h.reason].filter(v=>v!==undefined&&v!==null&&v!=='').join(' · ');

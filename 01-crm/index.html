@@ -824,6 +824,7 @@
 <link rel="stylesheet" href="daily-search-report.css?v=20261118tabs401">
 <link rel="stylesheet" href="buyer-match.css?v=20261223drop1">
 <script src="./crm-compat.js?v=20261230compat1"></script>
+<script src="./crm-privacy.js?v=20261230safe1"></script>
 <script src="./customer-search.js?v=20261230data1"></script>
 <style>.card-search-hit{font-size:13px;line-height:1.5;color:#526880;overflow-wrap:anywhere;white-space:normal;margin:4px 0 0}</style>
 <style>
@@ -1040,9 +1041,11 @@
         <!-- 更多選單 -->
         <div style="position:relative">
             <button class="header-btn" onclick="toggleHeaderMore()" id="headerMoreBtn" data-hover-color="#57534E" aria-label="更多選項" title="更多選項"><i class="ti ti-dots" style="font-size:18px"></i></button>
-            <div id="headerMoreMenu" style="display:none;position:absolute;top:100%;right:0;margin-top:6px;background:white;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,0.15);border-top:3px solid #8B7355;min-width:180px;padding:6px 0;z-index:200">
+            <div id="headerMoreMenu" style="max-height:calc(100dvh - 90px);overflow-y:auto;display:none;position:absolute;top:100%;right:0;margin-top:6px;background:white;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,0.15);border-top:3px solid #8B7355;min-width:180px;padding:6px 0;z-index:200">
                 <button onclick="openTrash();closeHeaderMore()" style="display:flex;align-items:center;gap:8px;width:100%;padding:10px 16px;border:none;background:none;cursor:pointer;font-size:14px;color:#1C1917;font-family:inherit;text-align:left"><i class="ti ti-trash" style="font-size:18px;color:#DC2626"></i> 資源回收桶<span id="trashCount" style="font-size:11px;margin-left:2px"></span></button>
-                <button onclick="cloudRestore();closeHeaderMore()" style="display:flex;align-items:center;gap:8px;width:100%;padding:10px 16px;border:none;background:none;cursor:pointer;font-size:14px;color:#1C1917;font-family:inherit;text-align:left"><i class="ti ti-cloud-download" style="font-size:18px;color:#2563EB"></i> 雲端還原</button>
+                <button onclick="cloudRestore();closeHeaderMore()" style="display:flex;align-items:center;gap:8px;width:100%;padding:10px 16px;border:none;background:none;cursor:pointer;font-size:14px;color:#1C1917;font-family:inherit;text-align:left"><i class="ti ti-cloud-download" style="font-size:18px;color:#2563EB"></i> 資料還原</button>
+                <button onclick="CRMPrivacy.lockAll();closeHeaderMore()" style="display:flex;align-items:center;gap:8px;width:100%;padding:10px 16px;border:none;background:none;cursor:pointer;font-size:14px;color:#1C1917;font-family:inherit;text-align:left"><i class="ti ti-lock" style="font-size:18px;color:#2563EB"></i> 立即鎖定</button>
+                <button onclick="CRMPrivacy.settings();closeHeaderMore()" style="display:flex;align-items:center;gap:8px;width:100%;padding:10px 16px;border:none;background:none;cursor:pointer;font-size:14px;color:#1C1917;font-family:inherit;text-align:left"><i class="ti ti-settings" style="font-size:18px;color:#2563EB"></i> 鎖定設定</button>
                 <div style="height:1px;background:#E7E5E4;margin:4px 12px"></div>
                 <button onclick="exportCSV();closeHeaderMore()" style="display:flex;align-items:center;gap:8px;width:100%;padding:10px 16px;border:none;background:none;cursor:pointer;font-size:14px;color:#1C1917;font-family:inherit;text-align:left"><i class="ti ti-download" style="font-size:18px;color:#059669"></i> 匯出</button>
                 <button onclick="document.getElementById('csvImportInput2').click();closeHeaderMore()" style="display:flex;align-items:center;gap:8px;width:100%;padding:10px 16px;border:none;background:none;cursor:pointer;font-size:14px;color:#1C1917;font-family:inherit;text-align:left"><i class="ti ti-upload" style="font-size:18px;color:#D97706"></i> 匯入</button>
@@ -1067,7 +1070,9 @@
         <button onclick="closeMobileSetting();DailySearchNotice.openDiagnostics()">問題診斷</button>
         <button onclick="closeMobileSetting();BuyerHelperUpdate.launch()">更新小助手</button>
         <button onclick="openTrash();closeMobileSetting()"><i class="ti ti-trash" style="font-size:16px;color:#DC2626"></i> 資源回收桶</button>
-        <button onclick="cloudRestore();closeMobileSetting()"><i class="ti ti-cloud-download" style="font-size:16px;color:#2563EB"></i> 雲端還原</button>
+        <button onclick="cloudRestore();closeMobileSetting()"><i class="ti ti-cloud-download" style="font-size:16px;color:#2563EB"></i> 資料還原</button>
+        <button onclick="CRMPrivacy.lockAll();closeMobileSetting()"><i class="ti ti-lock" style="font-size:16px;color:#2563EB"></i> 立即鎖定</button>
+        <button onclick="CRMPrivacy.settings();closeMobileSetting()"><i class="ti ti-settings" style="font-size:16px;color:#2563EB"></i> 鎖定設定</button>
         <button onclick="exportCSV();closeMobileSetting()"><i class="ti ti-download" style="font-size:16px;color:#059669"></i> 匯出</button>
         <button onclick="document.getElementById('csvImportInput2').click();closeMobileSetting()"><i class="ti ti-upload" style="font-size:16px;color:#D97706"></i> 匯入</button>
         <button onclick="runDataCheck();closeMobileSetting()"><i class="ti ti-shield-check" style="font-size:16px;color:#059669"></i> 健檢</button>
@@ -1940,7 +1945,7 @@ window.CRMErrors = (() => {
    const frame=String(error?.stack||'').match(/\/([\w.-]+\.(?:js|html))(?:\?[^:\s]*)?:(\d+):(\d+)/);
    const file=String(url||'').split(/[?#]/)[0].split('/').pop();
    const where=[/^[\w.-]+\.(js|html)$/.test(file)?file:frame?.[1]||(url?'index.html':''),line||frame?.[2],col||frame?.[3]].filter(Boolean).join(':');
-   const message=String(error?.message||error||'未知錯誤').replace(/(?:https?|file|chrome-extension):\/\/\S+|Bearer\s+\S+|[\w.+-]+@[\w.-]+|(?:\d[- ]?){8,}|[\w-]{40,}/gi,'[隱藏]').slice(0,240);
+   const message=String(error?.message||error||'未知錯誤').replace(/(?:Bearer\s+|(?:key|token|連線碼)\s*[:=]\s*)[^\s,]+/gi,'[隱藏]').replace(/(?:https?|file|chrome-extension):\/\/\S+|Bearer\s+\S+|[\w.+-]+@[\w.-]+|(?:\d[- ]?){8,}|[\w-]{40,}/gi,'[隱藏]').slice(0,240);
    const rows=read(),time=Date.now();
    const i=rows.findIndex(x=>x.source===source&&x.where===where&&x.message===message&&time-x.time<300000);
    const count=i<0?1:Number(rows.splice(i,1)[0].count||1)+1;
@@ -2491,8 +2496,10 @@ try { writeCustomers(JSON.stringify(DB)); } catch(e) { console.error('localStora
 
 // Migration: 租案管理 → 房東 + 租客 (six independent types)
 function migrateAfterRestore() {
-    // 清除舊遷移結果
-    DB = DB.filter(function(c){ return !(c.id && (c.id.indexOf('ll_')===0 || c.id.indexOf('tt_')===0 || c.id.indexOf('ll2_')===0 || c.id.indexOf('tt2_')===0)); });
+    // Already migrated owners and tenants are independent records. Never drop rows by ID prefix.
+    if(!DB.some(c=>!c._deleted&&c.types?.includes('租案管理')))return;
+    const ids=new Set(DB.map(c=>c.id));
+    if(DB.some(c=>c.types?.includes('租案管理')&&(ids.has('ll2_'+c.id)||ids.has('tt2_'+c.id))))throw Error('租案重複，請先核對備份');
     _doMigrateRental(true);
     _cleanupRentalTags();
 }
@@ -2604,12 +2611,7 @@ function _cleanupRentalTags() {
 }
 // 頁面載入時自動執行遷移
 (function() {
-    var hadOld = DB.some(function(c){ return c.id && (c.id.indexOf('ll_')===0 || c.id.indexOf('tt_')===0); });
-    if (hadOld) {
-        DB = DB.filter(function(c){ return !(c.id && (c.id.indexOf('ll_')===0 || c.id.indexOf('tt_')===0)); });
-        localStorage.removeItem('migrated_six_types_v2');
-    }
-    if (!localStorage.getItem('migrated_six_types_v3')) _doMigrateRental();
+    if (!localStorage.getItem('migrated_six_types_v3')&&!DB.some(c=>c.types?.includes('租案管理')&&DB.some(t=>t.id==='ll2_'+c.id||t.id==='tt2_'+c.id))) _doMigrateRental();
     _cleanupRentalTags();
     try { writeCustomers(JSON.stringify(DB)); } catch(e) { console.error('localStorage寫入失敗', e); }
 })();
@@ -3550,7 +3552,7 @@ function archiveClient(id) {
     var reasons = ARCHIVE_REASONS[c.type] || ['其他'];
     document.getElementById('archModalTitle').textContent = '封存「' + c.name + '」— 請選擇原因';
     document.getElementById('archReasons').innerHTML = reasons.map(function(r) {
-        return '<button class="arch-reason-btn" onclick="confirmArchive(\'' + esc(r) + '\')">' + esc(r) + '</button>';
+        return '<button class="arch-reason-btn" onclick="confirmArchive(\'' +escAction(r) + '\')">' + esc(r) + '</button>';
     }).join('');
     document.getElementById('archModal').style.display = 'flex';
 }
@@ -4305,8 +4307,8 @@ function _showDataCheckResult(issues) {
             var color = issue.severity === 'error' ? '#DC2626' : issue.severity === 'warn' ? '#D97706' : '#6B7280';
             var bg = issue.severity === 'error' ? '#FEF2F2' : issue.severity === 'warn' ? '#FFFBEB' : '#F9FAFB';
             var clickAttr = '';
-            if (issue.clientId) clickAttr = ' onclick="closeOverlay(this.closest(\'.fill-overlay\'));openEdit(\''+esc(issue.clientId)+'\')" style="cursor:pointer"';
-            else if (issue.clients && issue.clients[0]) clickAttr = ' onclick="closeOverlay(this.closest(\'.fill-overlay\'));openEdit(\''+esc(issue.clients[0].id)+'\')" style="cursor:pointer"';
+            if (issue.clientId) clickAttr = ' onclick="closeOverlay(this.closest(\'.fill-overlay\'));openEdit(\''+escAction(issue.clientId)+'\')" style="cursor:pointer"';
+            else if (issue.clients && issue.clients[0]) clickAttr = ' onclick="closeOverlay(this.closest(\'.fill-overlay\'));openEdit(\''+escAction(issue.clients[0].id)+'\')" style="cursor:pointer"';
             html += '<div'+clickAttr+' style="padding:8px 10px;margin-bottom:6px;border-radius:8px;background:'+bg+';border-left:3px solid '+color+';font-size:13px;color:#1F2937;'+(clickAttr?'cursor:pointer':'')+'">'+esc(issue.msg)+'</div>';
         });
         html += '</div>';
@@ -4333,6 +4335,9 @@ function escContactMemo(value) {
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 // 給 `onclick="foo('" + escJs(val) + "')"` 這種把值嵌在單引號內的 JS 字串用
 // （esc() 會把 ' 變 &#39;，HTML 解析後還原成 '，破壞 JS；escJs 輸出可直接塞進單引號）
+function escAction(value){
+    return esc(JSON.stringify(String(value??'')).slice(1,-1).replace(/'/g,"\\u0027"));
+}
 function escJs(s) { return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/\r?\n/g,'\\n'); }
 // 分類備註
 var _NOTE_LABELS = {'經營買方':'買方備註','庫存屋主':'庫存備註','房東':'房東備註','租客':'租客備註','成交客戶':'成交備註','商機募集':'商機備註'};
@@ -4852,11 +4857,11 @@ function renderDashboard() {
             var dk = c._dk || ('expire_' + c.id + '_' + (c[dateField] || ''));
             return '<div class="dash-item" style="cursor:pointer;align-items:flex-start">' +
                 '<span class="dash-item-info" style="color:'+(d<=3?'#be2929':d<=14?'#aa5400':'#476480')+'">'+label+'</span>' +
-                '<span class="dash-item-name" onclick="showDet(\''+esc(c.id)+'\')" style="display:block;overflow-wrap:anywhere;white-space:normal;overflow:visible;text-overflow:clip">'+
+                '<span class="dash-item-name" onclick="showDet(\''+escAction(c.id)+'\')" style="display:block;overflow-wrap:anywhere;white-space:normal;overflow:visible;text-overflow:clip">'+
                     '<span style="overflow-wrap:anywhere;">' +esc(c.name)+'<span style="font-weight:400;color:#475569;font-size:14px"> ·</span></span>'+
                     '<span style="font-weight:400;color:#475569;font-size:14px;margin-left:4px;overflow-wrap:anywhere;line-height:1.4">'+esc(infoFn(c)).replace(/([0-9０-９]{1,6}(?:巷|弄|號|樓))/g,'<span style="white-space:nowrap">$1</span>')+'</span>'+
                 '</span>' +
-                '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();_dismissAlert(\''+esc(dk)+'\',\'確定已處理「'+esc(c.name)+'」的到期提醒？\\n（續約後會重新出現）\')" aria-label="已處理" title="已處理" style="font-size:13px;padding:2px 4px;flex-shrink:0"><span aria-hidden="true">✓</span></button></div>';
+                '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();_dismissAlert(\''+escAction(dk)+'\',\'確定已處理「'+escAction(c.name)+'」的到期提醒？\\n（續約後會重新出現）\')" aria-label="已處理" title="已處理" style="font-size:13px;padding:2px 4px;flex-shrink:0"><span aria-hidden="true">✓</span></button></div>';
         }).join('') : '<div class="dash-empty">'+emptyMsg+'</div>';
     }
     // 庫存合約即將到期（15天內）— 多物件逐筆提醒；僅舊資料使用主欄位
@@ -4959,20 +4964,20 @@ function renderDashboard() {
         var dayLabel = s.days === 0 ? '今天' : s.expired ? '已過期'+Math.abs(s.days)+'天' : s.days + '天後';
         var nameHtml = s.personal
             ? '<span class="schedule-personal-badge">個人</span>'
-            : '<span class="dash-item-name" style="cursor:pointer" onclick="event.stopPropagation();showDet(\''+esc(s.id)+'\')">'+esc(s.name)+'</span>';
+            : '<span class="dash-item-name" style="cursor:pointer" onclick="event.stopPropagation();showDet(\''+escAction(s.id)+'\')">'+esc(s.name)+'</span>';
         var editBtn = s.personal
-            ? '<button class="btn-ic" onclick="event.stopPropagation();editPersonalSchedule(\''+esc(s.psId||'')+'\')" title="編輯" style="font-size:13px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button>'
-            : '<button class="btn-ic" onclick="event.stopPropagation();editDashSchedule(\''+esc(s.id)+'\',\''+esc(s.date)+'\',\''+esc(s.time)+'\',\''+esc(s.scheduleId||'')+'\',this)" title="編輯" style="font-size:13px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
+            ? '<button class="btn-ic" onclick="event.stopPropagation();editPersonalSchedule(\''+escAction(s.psId||'')+'\')" title="編輯" style="font-size:13px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button>'
+            : '<button class="btn-ic" onclick="event.stopPropagation();editDashSchedule(\''+escAction(s.id)+'\',\''+escAction(s.date)+'\',\''+escAction(s.time)+'\',\''+escAction(s.scheduleId||'')+'\',this)" title="編輯" style="font-size:13px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
         var doneBtn = s.personal
-            ? '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completePersonalSchedule(\''+esc(s.psId||'')+'\')" title="完成" style="font-size:13px;padding:2px 4px"><span aria-hidden="true">✓</span></button>'
-            : '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completeSchedule(\''+esc(s.id)+'\',\''+esc(s.date)+'\',\''+esc(s.time)+'\',\''+esc(s.scheduleId||'')+'\')" title="完成" style="font-size:13px;padding:2px 4px"><span aria-hidden="true">✓</span></button>';
+            ? '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completePersonalSchedule(\''+escAction(s.psId||'')+'\')" title="完成" style="font-size:13px;padding:2px 4px"><span aria-hidden="true">✓</span></button>'
+            : '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completeSchedule(\''+escAction(s.id)+'\',\''+escAction(s.date)+'\',\''+escAction(s.time)+'\',\''+escAction(s.scheduleId||'')+'\')" title="完成" style="font-size:13px;padding:2px 4px"><span aria-hidden="true">✓</span></button>';
         var recurIcon = s.recurrence ? '<span title="'+esc(recurLabel(s.recurrence))+'" style="color:#0E7490;font-size:12px;font-weight:600;margin-left:4px"><i class="ti ti-repeat" style="font-size:13px"></i> '+esc(recurLabel(s.recurrence))+'</span>' : '';
         var memoHtml = !s.personal && (s.memo||recurIcon) ? '<div class="dash-sched-memo">'+esc(s.memo)+recurIcon+'</div>' : '';
         var dateColor = s.expired ? '#DC2626' : '#1C1917';
         var delBtn = s.personal
-            ? '<button class="btn-ic" onclick="event.stopPropagation();deletePersonalSchedule(\''+esc(s.psId||'')+'\')" title="刪除" style="font-size:13px;padding:2px 4px"><i class="ti ti-trash" style="color:#DC2626"></i></button>'
-            : '<button class="btn-ic" onclick="event.stopPropagation();deleteSchedule(\''+esc(s.id)+'\',\''+esc(s.date)+'\',\''+esc(s.time)+'\',\''+esc(s.scheduleId||'')+'\')" title="刪除" style="font-size:13px;padding:2px 4px"><i class="ti ti-trash" style="color:#DC2626"></i></button>';
-        var toTodoBtn = s.recurrence ? '' : '<button class="btn-ic" onclick="event.stopPropagation();scheduleToTodo(\''+esc(s.id)+'\',\''+esc(s.date)+'\',\''+esc(s.time)+'\',\''+esc((s.personal?s.psId:s.scheduleId)||'')+'\')" title="轉待辦" aria-label="轉待辦" style="font-size:13px;padding:2px 4px"><span aria-hidden="true" style="color:#7C3AED;font-size:20px;line-height:1">⇄</span></button>';
+            ? '<button class="btn-ic" onclick="event.stopPropagation();deletePersonalSchedule(\''+escAction(s.psId||'')+'\')" title="刪除" style="font-size:13px;padding:2px 4px"><i class="ti ti-trash" style="color:#DC2626"></i></button>'
+            : '<button class="btn-ic" onclick="event.stopPropagation();deleteSchedule(\''+escAction(s.id)+'\',\''+escAction(s.date)+'\',\''+escAction(s.time)+'\',\''+escAction(s.scheduleId||'')+'\')" title="刪除" style="font-size:13px;padding:2px 4px"><i class="ti ti-trash" style="color:#DC2626"></i></button>';
+        var toTodoBtn = s.recurrence ? '' : '<button class="btn-ic" onclick="event.stopPropagation();scheduleToTodo(\''+escAction(s.id)+'\',\''+escAction(s.date)+'\',\''+escAction(s.time)+'\',\''+escAction((s.personal?s.psId:s.scheduleId)||'')+'\')" title="轉待辦" aria-label="轉待辦" style="font-size:13px;padding:2px 4px"><span aria-hidden="true" style="color:#7C3AED;font-size:20px;line-height:1">⇄</span></button>';
         var rowEdit = s.personal
             ? 'editPersonalSchedule(\''+esc(s.psId||'')+'\')'
             : 'editDashSchedule(\''+esc(s.id)+'\',\''+esc(s.date)+'\',\''+esc(s.time)+'\',\''+esc(s.scheduleId||'')+'\')';
@@ -5034,10 +5039,10 @@ function renderDashboard() {
         if (b.date && /^\d{4}-/.test(b.date)) { var by = parseInt(b.date.substring(0,4), 10); if (by > 1800 && by < 2200) age = (Number(b.occurrence.slice(0,4))-by)+'歲'; }
         return '<div class="dash-item" style="cursor:pointer;flex-wrap:nowrap">' +
             '<span class="dash-item-info" style="color:'+(b.days===0?'#EF4444':'')+'"><span class="birthday-full">'+esc(isoToMDW(b.occurrence))+'</span><span class="birthday-short">'+esc(isoToMDW(b.occurrence).replace('月','/').replace('日 ',' '))+'</span></span>' +
-            '<span class="dash-item-name" onclick="showDet(\''+esc(b.id)+'\')" title="'+esc(b.who?b.who+'（'+b.name+'）':b.name)+'" style="white-space:nowrap">'+esc(b.who||b.name)+'</span>' +
+            '<span class="dash-item-name" onclick="showDet(\''+escAction(b.id)+'\')" title="'+esc(b.who?b.who+'（'+b.name+'）':b.name)+'" style="white-space:nowrap">'+esc(b.who||b.name)+'</span>' +
             '<span style="font-size:11px;color:#475569;white-space:nowrap;flex-shrink:0">'+esc(isoToROC(b.date))+'</span>' +
             (age ? '<span style="font-size:11px;font-weight:600;color:#5C4A32;background:#F5F0EB;padding:1px 8px;border-radius:10px;white-space:nowrap;flex-shrink:0">'+esc(age)+'</span>' : '') +
-            '<button class="btn-ic dash-done-btn" aria-label="已祝福" onclick="event.stopPropagation();_dismissAlert(\''+esc(b.dismissKey)+'\',\'確定已祝福「'+esc(b.who||b.name)+'」？\')" title="已祝福" style="font-size:13px;padding:2px 4px;flex-shrink:0"><span aria-hidden="true">✓</span></button></div>';
+            '<button class="btn-ic dash-done-btn" aria-label="已祝福" onclick="event.stopPropagation();_dismissAlert(\''+escAction(b.dismissKey)+'\',\'確定已祝福「'+escAction(b.who||b.name)+'」？\')" title="已祝福" style="font-size:13px;padding:2px 4px;flex-shrink:0"><span aria-hidden="true">✓</span></button></div>';
     }).join('') : '<div class="dash-empty">近7天內沒有客戶生日</div>';
 
     // 待辦事項
@@ -5132,7 +5137,7 @@ function render() {
             var days = daysUntilExpire(endDate);
             var label = days < 0 ? '已過期 ' + Math.abs(days) + ' 天' : days === 0 ? '今天到期' : '剩餘 ' + days + ' 天';
             var info = isRent ? (c.rCommunity || c.rAddr || '') : (c.community || c.sAddr || '');
-            return '<div class="expire-item" onclick="showDet(\'' + esc(c.id) + '\')">' +
+            return '<div class="expire-item" onclick="showDet(\'' +escAction(c.id) + '\')">' +
                 esc(c.name) + '（' + esc(info) + '）— ' + label +
                 '（到期日：' + esc(isoToROC(endDate)) + '）</div>';
         }).join('');
@@ -5532,7 +5537,7 @@ function renderCard(c) {
             var llKey = (cardName + '_' + cardPhone).toLowerCase();
             var relatedCount = ((window._llCountMap||{})[llKey]||0) - 1; // 減掉自己
             if (relatedCount < 0) relatedCount = 0;
-            if (relatedCount > 0) sameLL = '<span style="font-size:13px;padding:2px 8px;border-radius:8px;background:#CFFAFE;color:#0E7490;font-weight:600;margin-left:4px;cursor:pointer;white-space:nowrap" onclick="event.stopPropagation();showSameLandlord(\''+esc(cardName)+'\',\''+esc(cardPhone)+'\',\''+esc(c.id)+'\')">同房東 '+(relatedCount+1)+'筆</span>';
+            if (relatedCount > 0) sameLL = '<span style="font-size:13px;padding:2px 8px;border-radius:8px;background:#CFFAFE;color:#0E7490;font-weight:600;margin-left:4px;cursor:pointer;white-space:nowrap" onclick="event.stopPropagation();showSameLandlord(\''+escAction(cardName)+'\',\''+escAction(cardPhone)+'\',\''+escAction(c.id)+'\')">同房東 '+(relatedCount+1)+'筆</span>';
         } else if (c._viewAs === 'tenant') {
             var tt = (c.rTenants && c.rTenants[0]) || {name:c.rTenant, phone:c.rTenantPhone};
             cardName = tt.name || c.name;
@@ -5988,7 +5993,7 @@ function typeDetail(origC, viewAs) {
                     var rll = (r.rLandlords && r.rLandlords[0]) || {name:r.rLandlord||''};
                     var rtt = (r.rTenants && r.rTenants[0]) || {name:r.rTenant||''};
                     var label = '房東：'+(rll.name||'未填')+'　租客：'+(rtt.name||'未填');
-                    rows.push('<div style="padding:8px 12px;margin-bottom:4px;background:#F5F3FF;border-radius:8px;cursor:pointer;font-size:13px" onclick="closeDet();setTimeout(function(){showDetByView(\''+esc(r.id)+'\',\'\')},100)">' +
+                    rows.push('<div style="padding:8px 12px;margin-bottom:4px;background:#F5F3FF;border-radius:8px;cursor:pointer;font-size:13px" onclick="closeDet();setTimeout(function(){showDetByView(\''+escAction(r.id)+'\',\'\')},100)">' +
                         '<div style="font-weight:600;color:#6366F1">'+esc(label)+'</div>' +
                         (r.rent ? '<div style="color:var(--muted);font-size:12px;margin-top:2px">租金 '+esc(r.rent)+(r.rent.includes('元')?'':'元')+(r.rEndDate?' ・到期 '+isoToROC(r.rEndDate):'')+'</div>' : '') +
                     '</div>');
@@ -6016,7 +6021,7 @@ function typeDetail(origC, viewAs) {
                 relatedLL.forEach(function(r) {
                     var rtt = (r.rTenants && r.rTenants[0]) || {name:r.rTenant||''};
                     var label = '租客：'+(rtt.name||'未填')+(r.rAddr?' ・'+r.rAddr:'');
-                    rows.push('<div style="padding:8px 12px;margin-bottom:4px;background:#FFFBEB;border-radius:8px;cursor:pointer;font-size:13px" onclick="closeDet();setTimeout(function(){showDetByView(\''+esc(r.id)+'\',\'\')},100)">' +
+                    rows.push('<div style="padding:8px 12px;margin-bottom:4px;background:#FFFBEB;border-radius:8px;cursor:pointer;font-size:13px" onclick="closeDet();setTimeout(function(){showDetByView(\''+escAction(r.id)+'\',\'\')},100)">' +
                         '<div style="font-weight:600;color:#D97706">'+esc(label)+'</div>' +
                         (r.rent ? '<div style="color:var(--muted);font-size:12px;margin-top:2px">租金 '+esc(r.rent)+(r.rent.includes('元')?'':'元')+(r.rEndDate?' ・到期 '+isoToROC(r.rEndDate):'')+'</div>' : '') +
                     '</div>');
@@ -7255,7 +7260,7 @@ function addBuyerDemand(data) {
         // 需求區域
         '<div class="fg full" style="margin-bottom:6px">' +
             '<label style="font-size:12px;margin-bottom:6px">需求區域</label>' +
-            '<div class="city-picker">'+cities.map(function(c){ return '<button type="button" class="city-btn'+(selCities.includes(c)?' on':'')+'" onclick="pickBdCity(this,\''+esc(c)+'\')">'+esc(c)+'</button>'; }).join('')+'</div>' +
+            '<div class="city-picker">'+cities.map(function(c){ return '<button type="button" class="city-btn'+(selCities.includes(c)?' on':'')+'" onclick="pickBdCity(this,\''+escAction(c)+'\')">'+esc(c)+'</button>'; }).join('')+'</div>' +
             distHtml +
         '</div>' +
         // 房型需求
@@ -8843,7 +8848,7 @@ function showContactLog(clientId) {
                 '<div><div style="font-weight:600;color:#059669;font-size:13px">'+esc(isoToROC(log.date))+'</div><div style="font-size:14px;color:#374151;margin-top:2px">'+escContactMemo(log.memo)+'</div></div>' +
                 '<div style="display:flex;gap:4px;flex-shrink:0"><button class="btn-ic" data-log-action="edit" data-log-id="'+esc(log.logId)+'" title="編輯" style="font-size:12px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button><button class="btn-ic" data-log-action="delete" data-log-id="'+esc(log.logId)+'" title="刪除" style="font-size:12px;padding:2px 4px"><i class="ti ti-trash" style="color:#DC2626"></i></button></div></div>';
         }).join('') +
-        '<div style="margin-top:12px"><button onclick="closeOverlay(this.closest(\'.fill-overlay\'));quickContactLog(\''+esc(clientId)+'\')" style="width:100%;padding:10px;border:none;border-radius:8px;background:#059669;color:white;font-size:14px;font-weight:700;cursor:pointer">＋ 新增紀錄</button></div>';
+        '<div style="margin-top:12px"><button onclick="closeOverlay(this.closest(\'.fill-overlay\'));quickContactLog(\''+escAction(clientId)+'\')" style="width:100%;padding:10px;border:none;border-radius:8px;background:#059669;color:white;font-size:14px;font-weight:700;cursor:pointer">＋ 新增紀錄</button></div>';
     box.querySelectorAll('[data-log-action]').forEach(button=>{
         const id=button.dataset.logId;
         const version=versions.get(id);
@@ -8970,7 +8975,7 @@ function renderTodoGroups(list) {
     function rowHtml(t) {
         var nameHtml = t.personal
             ? '<span class="dash-item-name" style="color:#3D2F1A">個人</span>'
-            : '<span class="dash-item-name" style="cursor:pointer" onclick="event.stopPropagation();showDet(\''+esc(t.clientId)+'\')">'+esc(t.clientName)+'</span>';
+            : '<span class="dash-item-name" style="cursor:pointer" onclick="event.stopPropagation();showDet(\''+escAction(t.clientId)+'\')">'+esc(t.clientName)+'</span>';
         const editAttrs='data-edit-todo="'+esc(t.id)+'" data-edit-owner="'+esc(t.personal?'_personalSchedules':t.clientId)+'" onclick="event.stopPropagation();editTodo(this.dataset.editTodo,this.dataset.editOwner)"';
         var editBtn = '<button class="btn-ic" '+editAttrs+' title="編輯" style="font-size:13px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
         const todoTarget='data-action-id="'+esc(t.id)+'" data-action-owner="'+esc(t.personal?'_personalSchedules':t.clientId)+'"';
@@ -9638,15 +9643,15 @@ function filterAllSchedList() {
         var nameText = s.personal ? '個人行程' : s.clientName;
         var memoText = !s.personal && s.memo ? '<div class="all-sched-memo">'+esc(s.memo)+'</div>' : '';
         var editBtn = s.personal
-            ? '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));editPersonalSchedule(\''+esc(s.psId||'')+'\')" title="編輯" style="font-size:14px;padding:4px 8px"><i class="ti ti-pencil" style="color:#57534E"></i></button>'
-            : '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));editDashSchedule(\''+esc(s.clientId)+'\',\''+esc(s.date)+'\',\''+esc(s.time)+'\',\''+esc(s.scheduleId||'')+'\')" title="編輯" style="font-size:14px;padding:4px 8px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
+            ? '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));editPersonalSchedule(\''+escAction(s.psId||'')+'\')" title="編輯" style="font-size:14px;padding:4px 8px"><i class="ti ti-pencil" style="color:#57534E"></i></button>'
+            : '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));editDashSchedule(\''+escAction(s.clientId)+'\',\''+escAction(s.date)+'\',\''+escAction(s.time)+'\',\''+escAction(s.scheduleId||'')+'\')" title="編輯" style="font-size:14px;padding:4px 8px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
         var doneBtn = s.personal
-            ? '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));completePersonalSchedule(\''+esc(s.psId||'')+'\')" title="完成" style="font-size:14px;padding:4px 8px"><i class="ti ti-circle-check" style="color:#059669"></i> 完成</button>'
-            : '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));completeSchedule(\''+esc(s.clientId)+'\',\''+esc(s.date)+'\',\''+esc(s.time)+'\',\''+esc(s.scheduleId||'')+'\')" title="完成" style="font-size:14px;padding:4px 8px"><i class="ti ti-circle-check" style="color:#059669"></i> 完成</button>';
+            ? '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));completePersonalSchedule(\''+escAction(s.psId||'')+'\')" title="完成" style="font-size:14px;padding:4px 8px"><i class="ti ti-circle-check" style="color:#059669"></i> 完成</button>'
+            : '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));completeSchedule(\''+escAction(s.clientId)+'\',\''+escAction(s.date)+'\',\''+escAction(s.time)+'\',\''+escAction(s.scheduleId||'')+'\')" title="完成" style="font-size:14px;padding:4px 8px"><i class="ti ti-circle-check" style="color:#059669"></i> 完成</button>';
         var delBtn2 = s.personal
-            ? '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));deletePersonalSchedule(\''+esc(s.psId||'')+'\')" title="刪除" style="font-size:14px;padding:4px 8px"><i class="ti ti-trash" style="color:#DC2626"></i></button>'
-            : '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));deleteSchedule(\''+esc(s.clientId)+'\',\''+esc(s.date)+'\',\''+esc(s.time)+'\',\''+esc(s.scheduleId||'')+'\')" title="刪除" style="font-size:14px;padding:4px 8px"><i class="ti ti-trash" style="color:#DC2626"></i></button>';
-        var toTodoBtn2 = s.recurrence ? '' : '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));scheduleToTodo(\''+(s.personal?'_ps':esc(s.clientId))+'\',\''+esc(s.date)+'\',\''+esc(s.time)+'\',\''+esc((s.personal?s.psId:s.scheduleId)||'')+'\')" title="轉待辦" aria-label="轉待辦" style="font-size:14px;padding:4px 8px"><span aria-hidden="true" style="color:#7C3AED;font-size:20px;line-height:1">⇄</span></button>';
+            ? '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));deletePersonalSchedule(\''+escAction(s.psId||'')+'\')" title="刪除" style="font-size:14px;padding:4px 8px"><i class="ti ti-trash" style="color:#DC2626"></i></button>'
+            : '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));deleteSchedule(\''+escAction(s.clientId)+'\',\''+escAction(s.date)+'\',\''+escAction(s.time)+'\',\''+escAction(s.scheduleId||'')+'\')" title="刪除" style="font-size:14px;padding:4px 8px"><i class="ti ti-trash" style="color:#DC2626"></i></button>';
+        var toTodoBtn2 = s.recurrence ? '' : '<button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));scheduleToTodo(\''+(s.personal?'_ps':esc(s.clientId))+'\',\''+escAction(s.date)+'\',\''+escAction(s.time)+'\',\''+escAction((s.personal?s.psId:s.scheduleId)||'')+'\')" title="轉待辦" aria-label="轉待辦" style="font-size:14px;padding:4px 8px"><span aria-hidden="true" style="color:#7C3AED;font-size:20px;line-height:1">⇄</span></button>';
         return separator + '<div class="all-sched-row'+(s.personal?' schedule-personal-row':'')+'">' +
             '<div class="all-sched-content"><div class="all-sched-heading">' +
                 '<span class="all-sched-date">'+esc(isoToMDW(s.date,true))+(s.time?' '+esc(s.time):'')+(s.recurrence?' <i class="ti ti-repeat" style="font-size:12px;color:#0E7490" title="'+esc(recurLabel(s.recurrence))+'"></i>':'')+'</span>' +
@@ -9880,7 +9885,7 @@ function openDriveFolder(clientId, viewAs) {
         var tag = '<span style="font-size:10px;padding:1px 5px;border-radius:3px;background:'+(tagBgs[a.type]||'#F3F4F6')+';color:'+(tagColors[a.type]||'#374151')+';margin-right:4px">'+a.type+'</span>';
         if (a.url) {
             html += '<div style="margin-bottom:6px">' +
-                '<button type="button" style="display:block;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:white;cursor:pointer;font-size:13px;word-break:break-word;margin-bottom:4px" onclick="window.open(\''+esc(a.url)+'\',\'_blank\')"><i class="ti ti-folder-open" style="color:#D97706"></i> '+tag+esc(a.label)+'</button>' +
+                '<button type="button" style="display:block;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:white;cursor:pointer;font-size:13px;word-break:break-word;margin-bottom:4px" data-folder-open="'+i+'"><i class="ti ti-folder-open" style="color:#D97706"></i> '+tag+esc(a.label)+'</button>' +
                 '<div style="display:flex;gap:6px;justify-content:flex-end">' +
                 '<button type="button" style="padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg);cursor:pointer;font-size:11px;color:var(--muted)" data-folder-set="'+i+'">重設</button>' +
                 '<button type="button" style="padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg);cursor:pointer;font-size:11px;color:#EF4444" data-folder-del="'+i+'">刪除</button>' +
@@ -9891,6 +9896,11 @@ function openDriveFolder(clientId, viewAs) {
     });
     html += '<button type="button" class="ui-close-icon" aria-label="關閉" title="關閉" onclick="closeOverlay(this.closest(\'.fill-overlay\'))">×</button>';
     box.innerHTML = html;
+    box.querySelectorAll('[data-folder-open]').forEach(button=>{
+        const url=CRMPrivacy.folder(all[button.dataset.folderOpen].url);
+        if(!url){button.disabled=true;button.append('（連結需重新確認）');}
+        else button.onclick=()=>window.open(url,'_blank','noopener,noreferrer');
+    });
     box.querySelectorAll('[data-folder-set],[data-folder-del]').forEach(button=>{
         button.onclick=()=>{
             const entry=all[button.dataset.folderSet??button.dataset.folderDel];
@@ -9986,7 +9996,7 @@ function cardSetDriveFolder(clientId, src, propIdx, expectedField) {
     };
     document.getElementById('cardFolderSaveBtn').onclick = function() {
         var url = document.getElementById('cardFolderUrl').value.trim();
-        if (url && url.indexOf('drive.google.com') === -1 && url.indexOf('docs.google.com') === -1 && url.indexOf('onedrive') === -1 && url.indexOf('sharepoint') === -1) {
+        if (url && !CRMPrivacy.folder(url)) {
             showToast('請貼上有效的雲端資料夾連結', 'warn');
             return;
         }
@@ -10051,7 +10061,7 @@ function showSameLandlord(llName, llPhone, currentId) {
         if (c.rProperties && c.rProperties.length) addr = c.rProperties[0].rAddr || c.rProperties[0].rCommunity || '';
         if (!addr) addr = c.rAddr || c.rCommunity || '';
         var isCurrent = c.id === currentId;
-        html += '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;margin-bottom:6px;border:1px solid '+(isCurrent?'#8B7355':'var(--border)')+';border-radius:8px;background:'+(isCurrent?'#F5F0EB':'white')+';cursor:pointer;font-size:13px" onclick="closeOverlay(this.closest(\'.fill-overlay\'));showDetByView(\''+esc(c.id)+'\',\'landlord\')">' +
+        html += '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;margin-bottom:6px;border:1px solid '+(isCurrent?'#8B7355':'var(--border)')+';border-radius:8px;background:'+(isCurrent?'#F5F0EB':'white')+';cursor:pointer;font-size:13px" onclick="closeOverlay(this.closest(\'.fill-overlay\'));showDetByView(\''+escAction(c.id)+'\',\'landlord\')">' +
             '<div style="flex:1">' +
                 '<div style="font-weight:600">'+esc(ttName)+' <span style="color:#DB2777;font-size:11px">租客</span>'+(isCurrent?' <span style="color:#0891B2;font-size:11px">（目前）</span>':'')+'</div>' +
                 (addr?'<div style="color:var(--muted);font-size:12px;margin-top:2px">'+esc(addr)+'</div>':'') +
@@ -10887,7 +10897,7 @@ function selectLandlord(id, propIdx) {
             var addr = p.rAddr || p.rCommunity || '未填地址';
             var rent = p.rent ? '月租 ' + p.rent : '';
             var period = p.rStartDate || p.rEndDate ? (isoToROC(p.rStartDate||'') + ' ~ ' + isoToROC(p.rEndDate||'')) : '';
-            html += '<button type="button" onclick="selectLandlord(\'' + esc(id) + '\',' + i + ')" style="display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:4px;border:1px solid var(--border);border-radius:8px;background:white;cursor:pointer;font-size:13px">';
+            html += '<button type="button" onclick="selectLandlord(\'' +escAction(id) + '\',' + i + ')" style="display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:4px;border:1px solid var(--border);border-radius:8px;background:white;cursor:pointer;font-size:13px">';
             html += '<div style="font-weight:700"><i class="ti ti-map-pin" style="color:#DC2626"></i> ' + esc(addr) + '</div>';
             if (rent) html += '<div style="font-size:12px;color:var(--muted)">' + esc(rent) + '</div>';
             if (period) html += '<div style="font-size:12px;color:var(--muted)">' + esc(period) + '</div>';
@@ -10966,7 +10976,7 @@ function showLinkedTenants(landlordId) {
         if (propInfo) details.push('物件：' + esc(propInfo));
         if (details.length) html += '<div style="font-size:12px;color:var(--muted)">' + details.join(' / ') + '</div>';
         html += '</div>';
-        html += '<button type="button" onclick="openEdit(\'' + esc(t.id) + '\')" class="btn-ic" title="編輯租客" style="font-size:14px;padding:4px 8px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
+        html += '<button type="button" onclick="openEdit(\'' +escAction(t.id) + '\')" class="btn-ic" title="編輯租客" style="font-size:14px;padding:4px 8px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
         html += '</div>';
     });
     list.innerHTML = html;
@@ -11807,7 +11817,7 @@ function _showUndoBar(id, name) {
     _undoBar = document.createElement('div');
     _undoBar.className = 'undo-bar';
     var _sec = 5;
-    _undoBar.innerHTML = '已刪除「'+esc(name)+'」<button onclick="_undoDel(\''+esc(id)+'\')">復原</button><span class="undo-timer">'+_sec+'s</span>';
+    _undoBar.innerHTML = '已刪除「'+esc(name)+'」<button onclick="_undoDel(\''+escAction(id)+'\')">復原</button><span class="undo-timer">'+_sec+'s</span>';
     document.body.appendChild(_undoBar);
     _undoInterval = setInterval(function() { _sec--; var sp=_undoBar?_undoBar.querySelector('.undo-timer'):null; if(sp) sp.textContent=_sec+'s'; if(_sec<=0) clearInterval(_undoInterval); }, 1000);
     _undoTimer = setTimeout(function() { if(_undoBar) _undoBar.remove(); _undoBar=null; clearInterval(_undoInterval); }, 5000);
@@ -12432,7 +12442,7 @@ function setPerfCase(caseType) {
         if (btn) { btn.style.borderColor = t===caseType?'#D97706':'var(--border)'; btn.style.background = t===caseType?'#FEF3C7':'white'; btn.style.color = t===caseType?'#92400E':'var(--text)'; btn.style.fontWeight = t===caseType?'700':'600'; }
     });
     var cats = caseType === '買賣案' ? ['買方','庫存','中人'] : ['租客','房東','中人'];
-    var html = cats.map(function(c) { return '<button type="button" id="perfCat-'+esc(c)+'" onclick="setPerfCat(\''+esc(c)+'\')" style="flex:1;padding:8px;border:2px solid var(--border);border-radius:8px;background:white;cursor:pointer;font-size:13px;font-weight:600">'+esc(c)+'</button>'; }).join('');
+    var html = cats.map(function(c) { return '<button type="button" id="perfCat-'+esc(c)+'" onclick="setPerfCat(\''+escAction(c)+'\')" style="flex:1;padding:8px;border:2px solid var(--border);border-radius:8px;background:white;cursor:pointer;font-size:13px;font-weight:600">'+esc(c)+'</button>'; }).join('');
     document.getElementById('perfCatBtns').innerHTML = html;
     _perfSelectedCat = '';
 }
@@ -12596,8 +12606,8 @@ function renderTrash() {
         return '<div style="display:flex;align-items:center;gap:10px;padding:10px;border-bottom:1px solid var(--border)">' +
             '<div style="flex:1"><div style="font-weight:700;font-size:14px">'+esc(c.name)+'</div>' +
             '<div style="font-size:12px;color:var(--muted)">'+esc(types)+' · '+esc(c.phone||'')+' · 刪除於 '+esc(delDate)+'</div></div>' +
-            '<button class="btn-ic" onclick="restoreFromTrash(\''+esc(c.id)+'\')" title="還原" style="font-size:16px;padding:4px 10px"><i class="ti ti-restore" style="color:#059669"></i></button>' +
-            '<button class="btn-ic del" onclick="permanentDel(\''+esc(c.id)+'\')" title="永久刪除" style="font-size:16px;padding:4px 10px"><i class="ti ti-trash" style="color:#DC2626"></i></button>' +
+            '<button class="btn-ic" onclick="restoreFromTrash(\''+escAction(c.id)+'\')" title="還原" style="font-size:16px;padding:4px 10px"><i class="ti ti-restore" style="color:#059669"></i></button>' +
+            '<button class="btn-ic del" onclick="permanentDel(\''+escAction(c.id)+'\')" title="永久刪除" style="font-size:16px;padding:4px 10px"><i class="ti ti-trash" style="color:#DC2626"></i></button>' +
             '</div>';
     }).join('');
 }
@@ -12609,8 +12619,9 @@ function renderTrash() {
 <!-- ============================================================ -->
 <script>
 // ── Export ──
-function exportCSV() {
-    if(!DB.length){showToast('目前沒有資料','warn');return;}
+function exportCSV(){CRMPrivacy.exportMenu();}
+function downloadCustomerCsv(opt) {
+    if(!DB.length&&!opt.perf){showToast('目前沒有資料','warn');return;}
     // 防 CSV 公式注入：Excel/Sheets 會把 =、+、-、@、TAB、CR 開頭的格當成公式執行
     function _csvSafe(v) {
         var s = String(v == null ? '' : v);
@@ -12624,7 +12635,13 @@ function exportCSV() {
         '成交聯絡人','生日','地址','成交物件(彙總)',
         '出售/出租','社區(開發)','地址(開發)',
         '備註','建立日期','基本生日'];
-    const R=DB.filter(c=>!c._system&&!c._deleted).map(c=>[
+    const selected=[0,1,3];
+    if(opt.email)selected.push(2);
+    if(opt.personal)selected.push(30,31,38);
+    if(opt.details)selected.push(...Array.from({length:22},(_,i)=>i+7),33,34,35);
+    if(opt.history)selected.push(4,5,6,36,37);
+    if(opt.deals)selected.push(29,32);
+    const R=DB.filter(c=>!c._system&&!c._deleted&&(opt.archive||!c.archived)).map(c=>[
         c.name,c.phone,c.email,getTypes(c).join('、'),c.status,c.source,c.lastContact,
         c.budget,c.roomTypes,c.areaDisplay,c.floor,c.bOther,
         c.sAddr,c.sPrice,c.sFloorPrice,c.sLandSz,c.sSz,c.layout,
@@ -12637,10 +12654,12 @@ function exportCSV() {
         (c.deals||[]).map(function(d){return (d.role?'['+d.role+']':'')+(isoToROC(d.date)||'')+'/'+(d.community||'')+'/'+(d.addr||'')+'/'+(d.price||'')+'萬';}).join('；'),
         c.devType,c.dCommunity,c.dAddr,
         c.notes,isoToROC((c.created||'').slice(0,10)),isoToROC(c.birthday)
-    ].map(_csvSafe));
-    var rows = [H.join(',')].concat(R.map(function(r){return r.join(',');}));
+    ].concat([Object.values(c.typeNotes||{}).join('；'),(c.contactLog||[]).map(v=>[v.date,v.memo].filter(Boolean).join(' ')).join('；')]));
+    H.push('分類備註','聯絡紀錄');
+    if(opt.history)selected.push(39,40);
+    var rows = [selected.map(i=>H[i]).join(',')].concat(R.map(r=>selected.map(i=>_csvSafe(r[i])).join(',')));
     // 附加業績紀錄區段
-    if (_perfRecords.length) {
+    if (opt.perf && _perfRecords.length) {
         rows.push('');
         rows.push('"[業績紀錄]"');
         var PH = ['案件類型','項目','成交日期','客戶/物件','業績(報稅)','實收(不報稅)','自訂','總業績','備註','建立時間','中人姓名','中人費用'];
@@ -13172,23 +13191,8 @@ function cleanupDuplicateSchedules() {
 // ── 雲端備份/還原 ──
 
 
-function cloudRestore() {
-    var ov = document.createElement('div');
-    ov.className = 'fill-overlay';
-    var bx = document.createElement('div');
-    bx.className = 'fill-menu';
-    bx.style.cssText = 'padding:24px 28px;text-align:center;min-width:260px';
-    bx.innerHTML = '<div style="font-size:16px;font-weight:700;margin-bottom:8px">確定要從雲端還原？</div>' +
-        '<div style="font-size:13px;color:var(--muted);margin-bottom:20px">將覆蓋目前本機的所有資料</div>' +
-        '<div style="display:flex;gap:10px;justify-content:center">' +
-            '<button type="button" onclick="closeOverlay(this.closest(\'.fill-overlay\'))" style="padding:8px 24px;border:1px solid var(--border);border-radius:8px;background:white;cursor:pointer;font-size:14px">取消</button>' +
-            '<button type="button" onclick="closeOverlay(this.closest(\'.fill-overlay\'));doCloudRestore()" style="padding:8px 24px;border:none;border-radius:8px;background:#EF4444;color:white;cursor:pointer;font-size:14px;font-weight:600">還原</button>' +
-        '</div>';
-    ov.appendChild(bx);
-    ov.onclick = function(e){ if(e.target===ov) ov.remove(); };
-    document.body.appendChild(ov);
-}
-function doCloudRestore() {
+function cloudRestore(){CRMPrivacy.restoreMenu();}
+function doCloudRestore(localCopy) {
     var statusEl = document.getElementById('cloudStatus');
     var btnEl = document.getElementById('btnRestore');
     if (statusEl) statusEl.textContent = '還原中…';
@@ -13196,7 +13200,7 @@ function doCloudRestore() {
 
     function processRestore(data) {
         const previous=[DB,_perfRecords,_perfLoaded,_templates,_signingTemplates,_otherTemplates,_otplLoaded];
-        const keys=['perfRecords','crmTemplates','crmSigningTemplates','crmOtherTemplates','checkIn','migrated_six_types_v2','migrated_six_types_v3'];
+        const keys=['crm_pendingSync','perfRecords','crmTemplates','crmSigningTemplates','crmOtherTemplates','checkIn','migrated_six_types_v2','migrated_six_types_v3'];
         const saved=keys.map(k=>[k,localStorage.getItem(k)]);
         try {
         var _perfRestoredCount = 0;
@@ -13229,33 +13233,7 @@ function doCloudRestore() {
             if (ciMeta && ciMeta.data && mergeCheckIn(ciMeta.data)===false)throw Error('打卡儲存失敗');
             return arr.filter(function(c){ return !c.__perfRecords && !c.__templates && !c.__signingTemplates && !c.__otherTemplates && !c.__checkIn; });
         }
-        function parseRaw(raw) {
-            try { var obj = JSON.parse(raw); if (obj && obj.payload && typeof obj.payload === 'string') raw = obj.payload; } catch(e) {}
-            if (raw.indexOf('\\"') >= 0) raw = raw.replace(/\\"/g, '"').replace(/\\\\/g, '\\');
-            return JSON.parse(raw);
-        }
-        if (Array.isArray(data)) {
-            DB = extractPerf(data);
-        } else if (data && typeof data === 'object') {
-            // 相容過渡期物件格式 {db, perfRecords}
-            if (data.db && Array.isArray(data.db)) {
-                DB = data.db;
-                if (Array.isArray(data.perfRecords)) { _perfRecords = data.perfRecords; _perfRestoredCount = data.perfRecords.length; localStorage.setItem('perfRecords', JSON.stringify(_perfRecords)); }
-            } else {
-                var raw = data.payload ? String(data.payload) : JSON.stringify(data);
-                var restored = parseRaw(raw);
-                if (Array.isArray(restored)) {
-                    DB = extractPerf(restored);
-                } else if (restored && restored.db && Array.isArray(restored.db)) {
-                    DB = restored.db;
-                    if (Array.isArray(restored.perfRecords)) { _perfRecords = restored.perfRecords; _perfRestoredCount = restored.perfRecords.length; localStorage.setItem('perfRecords', JSON.stringify(_perfRecords)); }
-                } else {
-                    throw new Error('資料格式錯誤');
-                }
-            }
-        } else {
-            throw new Error('雲端沒有備份資料');
-        }
+        DB = extractPerf(data);
         DB.forEach(function(c) { if (!c.types) c.types = c.type ? [c.type] : []; });
         // 還原後重新遷移租案資料
         localStorage.removeItem('migrated_six_types_v2');
@@ -13264,6 +13242,9 @@ function doCloudRestore() {
         migrateDB(); bindTenantKeys(DB);
         localStorage.setItem('migrated_six_types_v3','1');
         if(!persist())throw Error('客戶資料未存入，請檢查儲存空間及權限');
+        for(const [key,marker] of Object.entries(_crmMetaFields)){
+            if(data.some(row=>row[marker]))_crmMarkMetadataPending(key);
+        }
         } catch(err){
             [DB,_perfRecords,_perfLoaded,_templates,_signingTemplates,_otherTemplates,_otplLoaded]=previous; rebuildDbMap();
             let failed=false;
@@ -13306,7 +13287,14 @@ function doCloudRestore() {
         document.body.appendChild(_ov);
     }
 
-    var cbName = 'cloudCb_' + Date.now();
+    function review(data){
+        if(statusEl)statusEl.textContent='請核對還原資料';
+        try{ CRMPrivacy.preview(data,processRestore,!!localCopy); }
+        catch{showToast('還原資料格式不正確或沒有有效客戶，已停止還原','error');if(statusEl)statusEl.textContent='已停止還原';}
+        if(btnEl)btnEl.disabled=false;
+    }
+    if(localCopy){review(localCopy);return;}
+    var cbName = 'cloudCb_' + Date.now()+'_'+(++_cloudRequestSeq);
     var script = document.createElement('script');
     var done = false;
     var timedOut = false;
@@ -13325,7 +13313,7 @@ function doCloudRestore() {
         if (done) return;
         done = true;
         _stopTick();
-        try { processRestore(data); }
+        try { if(!timedOut&&!CRMPrivacy.isLocked())review(data); }
         catch(err) {
             if (statusEl) statusEl.textContent = '還原失敗：' + err.message;
             console.error('還原失敗:', err); showToast('還原失敗，請重試', 'error', 4000);
@@ -13346,14 +13334,12 @@ function doCloudRestore() {
         if (script.parentNode) script.parentNode.removeChild(script);
     };
     document.body.appendChild(script);
-    // 逾時：90 秒。移除 <script> 並不會中止瀏覽器已在進行的下載，
-    // 因此這裡「不」刪除 callback —— 資料若在逾時後才回來仍能完成還原，
-    // 否則 callback 已被 delete 會直接 ReferenceError，等於把已下載的資料丟掉。
+    // 逾時後忽略遲到的回應，避免舊預覽蓋過新操作。
     setTimeout(function() {
         if (done) return;
         timedOut = true;
         _stopTick();
-        if (statusEl) statusEl.textContent = '還原逾時，請重試（若稍後自動完成則已成功）';
+        if (statusEl) statusEl.textContent = '還原逾時，已停止還原，請重試';
         if (btnEl) btnEl.disabled = false;
         showToast('還原逾時，請確認網路後重試', 'error', 4000);
     }, 90000);
@@ -13767,9 +13753,9 @@ function openCardMenu(e, id, viewAs, isArchived) {
     menu.id = 'cardMenuPopup';
     var archLabel = isArchived ? '<i class="ti ti-archive-off" style="color:#059669"></i> 解除封存' : '<i class="ti ti-archive" style="color:#D97706"></i> 封存';
     var archFn = isArchived ? 'unarchiveClient' : 'archiveClient';
-    menu.innerHTML = '<button onclick="closeCardMenu();openEdit(\''+esc(id)+'\',\''+esc(viewAs)+'\')"><i class="ti ti-pencil" style="color:#57534E"></i> 編輯</button>' +
-        '<button onclick="closeCardMenu();'+archFn+'(\''+esc(id)+'\')">'+archLabel+'</button>' +
-        '<button class="del-btn" onclick="closeCardMenu();del(\''+esc(id)+'\')"><i class="ti ti-trash" style="color:#DC2626"></i> 刪除</button>';
+    menu.innerHTML = '<button onclick="closeCardMenu();openEdit(\''+escAction(id)+'\',\''+escAction(viewAs)+'\')"><i class="ti ti-pencil" style="color:#57534E"></i> 編輯</button>' +
+        '<button onclick="closeCardMenu();'+archFn+'(\''+escAction(id)+'\')">'+archLabel+'</button>' +
+        '<button class="del-btn" onclick="closeCardMenu();del(\''+escAction(id)+'\')"><i class="ti ti-trash" style="color:#DC2626"></i> 刪除</button>';
     document.body.appendChild(menu);
     // 定位在按鈕附近
     var rect = e.currentTarget.getBoundingClientRect();
@@ -13805,7 +13791,7 @@ function toggleHeaderMore() {
     if (show) {
         // 延遲綁定，避免開啟時的觸控被誤判
         setTimeout(function() {
-            _hmScrollHandler = function() { closeHeaderMore(); };
+            _hmScrollHandler = function(e) { if(e.target===menu||(e.target instanceof Node&&menu.contains(e.target)))return; closeHeaderMore(); };
             window.addEventListener('scroll', _hmScrollHandler, true);
             document.addEventListener('touchmove', _hmScrollHandler, {passive:true});
         }, 50);
@@ -14354,9 +14340,9 @@ function renderStockTemplateList() {
                 html += '<div style="border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:10px;background:white">' +
                     '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">' +
                         '<span style="font-size:15px;font-weight:700;flex:1">'+esc(mt.title)+'</span>' +
-                        '<button type="button" onclick="copyMktFromModal(\''+esc(c.id)+'\','+i+')" style="padding:5px 12px;border:none;border-radius:6px;background:#57534E;color:white;cursor:pointer;font-size:12px;font-weight:600"><i class="ti ti-copy"></i> 複製</button>' +
-                        '<button type="button" onclick="editMktFromModal(\''+esc(c.id)+'\','+i+')" style="padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:white;cursor:pointer;font-size:12px;color:var(--text)"><i class="ti ti-pencil" style="color:#57534E"></i></button>' +
-                        '<button type="button" onclick="deleteMktFromModal(\''+esc(c.id)+'\','+i+')" style="padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:white;cursor:pointer;font-size:12px;color:#EF4444">✕</button>' +
+                        '<button type="button" onclick="copyMktFromModal(\''+escAction(c.id)+'\','+i+')" style="padding:5px 12px;border:none;border-radius:6px;background:#57534E;color:white;cursor:pointer;font-size:12px;font-weight:600"><i class="ti ti-copy"></i> 複製</button>' +
+                        '<button type="button" onclick="editMktFromModal(\''+escAction(c.id)+'\','+i+')" style="padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:white;cursor:pointer;font-size:12px;color:var(--text)"><i class="ti ti-pencil" style="color:#57534E"></i></button>' +
+                        '<button type="button" onclick="deleteMktFromModal(\''+escAction(c.id)+'\','+i+')" style="padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:white;cursor:pointer;font-size:12px;color:#EF4444">✕</button>' +
                     '</div>' +
                     '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">'+esc(name)+(comm?' — '+esc(comm):'')+'</div>' +
                     '<pre style="white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:13px;color:var(--text);margin:0;background:var(--bg);padding:10px 12px;border-radius:8px;max-height:150px;overflow-y:auto;line-height:1.6">'+esc(mt.content)+'</pre>' +
@@ -14398,7 +14384,7 @@ function addMktFromModal() {
         var name = c.sName || c.name || '';
 
             var comm = sp.community || sp.addr || '';
-            listHtml += '<button type="button" onclick="selectMktClient(\''+esc(c.id)+'\');closeOverlay(this.closest(\'.fill-overlay\'))" style="display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:4px;border:1px solid var(--border);border-radius:8px;background:white;cursor:pointer;font-size:14px;white-space:normal;overflow-wrap:anywhere">'+esc(name)+(comm?' — '+esc(comm):'')+'</button>';
+            listHtml += '<button type="button" onclick="selectMktClient(\''+escAction(c.id)+'\');closeOverlay(this.closest(\'.fill-overlay\'))" style="display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:4px;border:1px solid var(--border);border-radius:8px;background:white;cursor:pointer;font-size:14px;white-space:normal;overflow-wrap:anywhere">'+esc(name)+(comm?' — '+esc(comm):'')+'</button>';
     });
     listHtml += '</div>';
     box.innerHTML = listHtml;
@@ -14884,8 +14870,8 @@ window.openImageComposer=openImageWhenReady;
 </script>
 <script src="area-editor.js?v=20261118tabs401"></script>
 <script src="sync-notice.js?v=20261005audit210"></script>
-<script src="detail-properties.js?v=20261230data1"></script>
-<script src="edit-layout.js?v=20261230compat1"></script>
+<script src="detail-properties.js?v=20261230safe1"></script>
+<script src="edit-layout.js?v=20261230safe1"></script>
 <script src="performance-filter.js?v=20261128perf5"></script>
 <script src="deal-metrics.js?v=20261230data1"></script>
 <script src="property-purpose.js?v=20261128deal4"></script>
@@ -14893,7 +14879,7 @@ window.openImageComposer=openImageWhenReady;
 <link rel="stylesheet" href="schedule-reminders.css?v=20261008prefs307">
 <script src="reminder-engine.js?v=20261008prefs307"></script>
 <script src="editing-idle.js?v=20261203smooth1"></script>
-<script src="schedule-reminders.js?v=20261223diag1"></script>
+<script src="schedule-reminders.js?v=20261230safe1"></script>
 <script src="buyer-match-engine.js?v=20261220history"></script>
 <script src="buyer-demands.js?v=20261202bath1"></script>
 <script src="buyer-results.js?v=20261226net1"></script>

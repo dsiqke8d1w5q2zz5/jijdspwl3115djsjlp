@@ -159,9 +159,7 @@ function moveAddButtons(){
 }
 // Folder links belong to the form row until the outer customer form is saved.
 const folderFields={sPropertyList:['_spDriveUrl','庫存'],rPropertyList:['_rpDriveUrl','租案'],dealList:['_dealDriveUrl','成交'],dAddrList:['_dAddrDriveUrl','商機']};
-function folderUrl(value){
- try{const u=new URL(value),h=u.hostname.toLowerCase();return u.protocol==='https:'&&!u.username&&!u.password&&(h==='drive.google.com'||h==='docs.google.com'||h==='onedrive.live.com'||h==='1drv.ms'||h==='onedrive.com'||h.endsWith('.onedrive.com')||h==='sharepoint.com'||h.endsWith('.sharepoint.com'))?u.href:null;}catch(_){return null;}
-}
+function folderUrl(value){return CRMPrivacy.folder(value);}
 function refreshFolder(state){
  if(!state.folderButton)return;
  const row=state.active,key=folderFields[state.list.id][0];
