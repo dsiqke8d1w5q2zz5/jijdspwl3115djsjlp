@@ -7668,8 +7668,9 @@ var RECUR_OPTIONS = [
 function buildRecurOptions(sel) {
     var isCustom = sel && sel.indexOf('custom:') === 0;
     return RECUR_OPTIONS.map(function(o) {
-        if (o.value === 'custom' && isCustom) return '<option value="'+esc(sel)+'" selected>'+esc(recurLabel(sel))+'</option>';
-        return '<option value="'+o.value+'"'+(!isCustom && sel===o.value?' selected':'')+'>'+o.label+'</option>';
+        const saved = o.value === 'custom' && isCustom
+            ? '<option value="'+esc(sel)+'" selected>'+esc(recurLabel(sel))+'</option>' : '';
+        return saved + '<option value="'+o.value+'"'+(!isCustom && sel===o.value?' selected':'')+'>'+o.label+'</option>';
     }).join('');
 }
 function _fmtDateISO(d) {
@@ -7782,17 +7783,19 @@ function recurLabel(rule) {
 }
 // 自訂循環設定彈窗
 function openCustomRecur(selectEl, currentVal) {
-    var cur = (currentVal && currentVal.indexOf('custom:') === 0) ? currentVal : '';
+    const previous = selectEl.dataset.previousRule ?? selectEl.querySelector('option[selected]')?.value ?? '';
+    const savedRule = currentVal || previous;
+    const cur = savedRule.startsWith('custom:') ? savedRule : '';
     // 選到「自訂」只開啟編輯器，通過驗證後才套用新規則。
     if (selectEl.value === 'custom') {
-        selectEl.value = cur || (selectEl.dataset.previousRule ?? selectEl.querySelector('option[selected]')?.value ?? '');
+        selectEl.value = previous;
     }
     var curNum = 1, curUnit = 'w', curDays = [];
     if (cur) {
         var pp = cur.substring(7).split(':');
         curNum = parseInt(pp[0]) || 1;
         curUnit = pp[0].replace(/[0-9]/g, '') || 'w';
-        if (pp[1]) curDays = pp[1].split(',').map(Number);
+        if (curUnit === 'w' && pp[1]) curDays = pp[1].split(',').map(Number);
     }
     var overlay = document.createElement('div');
     overlay.className = 'fill-overlay';
@@ -7817,9 +7820,11 @@ function openCustomRecur(selectEl, currentVal) {
         if (mwParts[1]) { var mwVals = mwParts[1].split(','); curMnth = parseInt(mwVals[0])||1; curMdow = /^[0-6]$/.test(mwVals[1])?Number(mwVals[1]):1; }
     } else if (curUnit === 'm' && cur) {
         var mdParts = cur.substring(7).split(':');
-        if (mdParts[1]) curMday = parseInt(mdParts[1]) || 1;
+        curMday = mdParts[1] ? parseInt(mdParts[1]) : 0;
     }
-    var mdayHtml = ''; for (var _md=1;_md<=31;_md++) mdayHtml += '<option value="'+_md+'"'+(_md===curMday?' selected':'')+'>'+_md+' 日</option>';
+    const sameDay = curUnit === 'm' && !cur.split(':')[2];
+    var mdayHtml = sameDay ? '<option value="" selected>同日</option>' : '';
+    for (var _md=1;_md<=31;_md++) mdayHtml += '<option value="'+_md+'"'+(_md===curMday?' selected':'')+'>'+_md+' 日</option>';
     var nthOpts = [[1,'第1個'],[2,'第2個'],[3,'第3個'],[4,'第4個'],[5,'第5個']];
     var dowOpts = [[0,'日'],[1,'一'],[2,'二'],[3,'三'],[4,'四'],[5,'五'],[6,'六']];
     var nthHtml = nthOpts.map(function(o){ return '<option value="'+o[0]+'"'+(curMnth===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('');
@@ -7898,24 +7903,17 @@ function openCustomRecur(selectEl, currentVal) {
                 val = 'custom:' + num + 'mw:' + nth + ',' + dow;
             } else {
                 var mday = document.getElementById('cr-mday').value;
-                val = 'custom:' + num + 'm:' + mday;
+                val = 'custom:' + num + 'm' + (mday ? ':' + mday : (cur.endsWith(':') ? ':' : ''));
             }
         }
-        // 更新 select：替換或新增 custom option
-        var existCustom = selectEl.querySelector('option[value^="custom:"]');
-        if (existCustom) existCustom.remove();
-        var opt = document.createElement('option');
-        opt.value = val;
-        opt.textContent = recurLabel(val);
-        opt.selected = true;
-        selectEl.insertBefore(opt, selectEl.querySelector('option[value="custom"]'));
-        selectEl.querySelector('option[value="custom"]').style.display = 'none';
+        selectEl.innerHTML = buildRecurOptions(val);
         selectEl.dataset.previousRule = val;
         selectEl.style.color = '#0E7490';
         if (selectEl.previousElementSibling && selectEl.previousElementSibling.classList && selectEl.previousElementSibling.classList.contains('ti')) {
             selectEl.previousElementSibling.style.color = '#0E7490';
         }
         overlay.remove();
+        selectEl.focus();
     };
 }
 
@@ -8218,7 +8216,7 @@ function addScheduleRow(data) {
         '<div class="roc-date-wrap" style="width:160px;flex-shrink:0"><input type="text" placeholder="日期" style="min-width:0;flex:1" value="'+esc(d.date?isoToROC(d.date):'')+'"><button type="button" class="cal-btn" onclick="openCal(this)"><i class="ti ti-calendar" style="color:#2563EB"></i></button></div>' +
         '<select class="sched-time" style="width:80px;flex-shrink:0">' + buildTimeOptions(d.time||'') + '</select>' +
         '<textarea class="sched-memo" rows="1" placeholder="備註" aria-label="行程內容">'+esc(d.memo||'')+'</textarea>' +
-        '<select class="sched-recur" style="width:110px;flex-shrink:0;padding:6px 4px;border:1px solid var(--border);border-radius:6px;font-size:12px;color:'+(d.recurrence?'#0E7490':'inherit')+'" onchange="if(this.value===\'custom\'){openCustomRecur(this,\'\');return;}this.dataset.previousRule=this.value;this.style.color=this.value?\'#0E7490\':\'inherit\'">' + buildRecurOptions(d.recurrence||'') + '</select>' +
+        '<select class="sched-recur" style="width:110px;flex-shrink:0;padding:6px 4px;border:1px solid var(--border);border-radius:6px;font-size:12px;color:'+(d.recurrence?'#0E7490':'inherit')+'" onchange="if(this.value===\'custom\'){openCustomRecur(this);return;}this.dataset.previousRule=this.value;this.style.color=this.value?\'#0E7490\':\'inherit\'">' + buildRecurOptions(d.recurrence||'') + '</select>' +
     '</div>';
     document.getElementById('scheduleList').insertAdjacentHTML('beforeend', html);
 }
@@ -8304,7 +8302,7 @@ function quickSchedule(clientId, prefillDate, prefillTime, prefillMemo, prefillT
         '<div style="margin-bottom:12px"><textarea id="qs-memo" rows="1" placeholder="事項說明（如：帶看、回電、簽約…）" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;font-family:inherit">'+esc(prefillMemo||'')+'</textarea></div>' +
         '<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">' +
             '<i class="ti ti-repeat" style="color:'+(prefillRecur?'#0E7490':'#A8A29E')+';font-size:18px"></i>' +
-            '<select id="qs-recur" style="flex:1;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:14px;color:'+(prefillRecur?'#0E7490':'inherit')+'" onchange="if(this.value===\'custom\'){openCustomRecur(this,\'\');return;}this.dataset.previousRule=this.value;this.style.color=this.value?\'#0E7490\':\'inherit\';this.previousElementSibling.style.color=this.value?\'#0E7490\':\'#A8A29E\'">' + buildRecurOptions(prefillRecur||'') + '</select>' +
+            '<select id="qs-recur" style="flex:1;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:14px;color:'+(prefillRecur?'#0E7490':'inherit')+'" onchange="if(this.value===\'custom\'){openCustomRecur(this);return;}this.dataset.previousRule=this.value;this.style.color=this.value?\'#0E7490\':\'inherit\';this.previousElementSibling.style.color=this.value?\'#0E7490\':\'#A8A29E\'">' + buildRecurOptions(prefillRecur||'') + '</select>' +
         '</div>' +
         '<div style="display:flex;gap:8px">' +
             '<button onclick="closeOverlay(this.closest(\'.fill-overlay\'))" style="flex:1;padding:10px;border:1px solid var(--border);border-radius:8px;background:white;font-size:14px;cursor:pointer;font-family:inherit">取消</button>' +
@@ -9179,7 +9177,7 @@ function addPersonalSchedule(editId) {
         '<div style="margin-bottom:12px"><textarea id="ps-memo" rows="1" placeholder="事項說明" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;font-family:inherit">'+esc(ps.memo||'')+'</textarea></div>' +
         '<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">' +
             '<i class="ti ti-repeat" style="color:'+(ps.recurrence?'#0E7490':'#A8A29E')+';font-size:18px"></i>' +
-            '<select id="ps-recur" style="flex:1;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:14px;color:'+(ps.recurrence?'#0E7490':'inherit')+'" onchange="if(this.value===\'custom\'){openCustomRecur(this,\'\');return;}this.dataset.previousRule=this.value;this.style.color=this.value?\'#0E7490\':\'inherit\';this.previousElementSibling.style.color=this.value?\'#0E7490\':\'#A8A29E\'">' + buildRecurOptions(ps.recurrence||'') + '</select>' +
+            '<select id="ps-recur" style="flex:1;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:14px;color:'+(ps.recurrence?'#0E7490':'inherit')+'" onchange="if(this.value===\'custom\'){openCustomRecur(this);return;}this.dataset.previousRule=this.value;this.style.color=this.value?\'#0E7490\':\'inherit\';this.previousElementSibling.style.color=this.value?\'#0E7490\':\'#A8A29E\'">' + buildRecurOptions(ps.recurrence||'') + '</select>' +
         '</div>' +
         '<div style="display:flex;gap:8px">' +
             '<button onclick="closeOverlay(this.closest(\'.fill-overlay\'))" style="flex:1;padding:10px;border:1px solid var(--border);border-radius:8px;background:white;font-size:14px;cursor:pointer;font-family:inherit">取消</button>' +
