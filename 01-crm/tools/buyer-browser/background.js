@@ -18,7 +18,9 @@ async function flushSearchMetrics(force=false){
    for(const k of ['count','totalMs','failed'])m[k]+=count(v[k]);m.maxMs=Math.max(m.maxMs,count(v.maxMs));
   }
   const snapshot={since:Number.isFinite(Date.parse(metricBase.since))?metricBase.since:searchMetrics.since,updatedAt:new Date().toISOString(),stages,tabsCreated:count(metricBase.tabsCreated)+searchMetrics.tabsCreated,tabsReused:count(metricBase.tabsReused)+searchMetrics.tabsReused};
-  for(const key of ['detailsReused','detailsRequested','detailsDeferred','listAPIPages','listAPIFallback','sharedPageHits'])snapshot[key]=count(metricBase[key])+count(searchMetrics[key]);await BuyerStorage.set({searchPerformance:snapshot});
+  for(const key of ['detailsReused','detailsRequested','detailsDeferred','listAPIPages','listAPIFallback','sharedPageHits'])snapshot[key]=count(metricBase[key])+count(searchMetrics[key]);snapshot.detailMisses={};
+  for(const [key,n] of Object.entries(detailMisses))snapshot.detailMisses[key]=count(metricBase.detailMisses?.[key])+n;
+  await BuyerStorage.set({searchPerformance:snapshot});
  }).catch(()=>{}).finally(()=>metricFlight=null);return metricFlight;
 }
 function noteSearchMetric(stage,source,start,ok=true){const key=stage+':'+(['591','sinyi','yungching'].includes(source)?source:'local'),elapsed=Math.max(0,Date.now()-start),m=searchMetrics.stages[key]||(searchMetrics.stages[key]={count:0,totalMs:0,maxMs:0,failed:0});m.count++;m.totalMs+=elapsed;m.maxMs=Math.max(m.maxMs,elapsed);if(!ok)m.failed++;void flushSearchMetrics();}
@@ -288,6 +290,14 @@ async function pageRows(task,control={}){control.jobId=task.roundId;let tab,comp
  await chrome.scripting.executeScript({target:{tabId:tab.id},files:task.source==='591'?['acorn.js','read591.js','read.js','pagination.js']:['read.js','pagination.js']});let lastRead;for(let i=0;i<12;i++){const readAt=Date.now();const result=await chrome.scripting.executeScript({target:{tabId:tab.id},func:(source,city)=>globalThis.crmReadPage(source,city),args:[task.source,task.city]});const data=result[0]?.result;noteSearchMetric('read',task.source,readAt);lastRead=data;if(data?.blocked)throw Error('原站拒絕讀取或要求驗證');if(task.source==='sinyi'&&i>=4&&data?.unconfirmed)throw Error('信義清單未能確認刊登或零筆結果，未視為完成');if(data&&(data.rows?.length||data.complete)&&(data.page||data.complete)){if(task.rawOnly){completed=true;return {...data,searchTiming:{pageMs:Date.now()-pageAt,navigationMs:control.navigationMs||0,detailsMs:0}};}const detailAt=Date.now();control.detailUntil=task.deferDetails?detailAt:detailAt+45000;const value=await timedSearch('details',task.source,()=>sourceDetailWork(task.source,()=>task.source==='591'?enrich591(tab.id,data,task,control):['sinyi','yungching'].includes(task.source)?enrichSinyi(tab.id,data,task,control):data));value.searchTiming={pageMs:Date.now()-pageAt,navigationMs:control.navigationMs||0,detailsMs:Date.now()-detailAt};completed=true;return value;}await delay(1500);}throw Error(lastRead?.page&&!lastRead?.rows?.length?'頁面有分頁，但未讀取到刊登資料；未視為完成':lastRead?.rows?.length?'已讀到刊登，但無法確認下一頁或末頁；未視為完成':'未讀到刊登，也未確認原站零筆結果；未視為完成');}finally{noteSearchMetric('page',task.source,pageAt,completed);await releaseSearchTab(tab,task,control,completed);}}
 // Stable list evidence: changed price/layout/address forces a fresh detail read.
 function detailInputKey(p){return JSON.stringify([p.id,p.url,p.price,p.title,p.address,p.rooms,p.area,p.age,p.floor,p.bathrooms,p.type,p.buildingType,p.usage,p.sourceCategory,p.community,p.parking,p.totalFloors,p.floorText,p.description,p.listingUsage,p.mainArea,p.parkingType]);}
+const detailMisses={absent:0,changed:0,expired:0,incomplete:0,policy:0};
+function countDetailMiss(v,p){
+ if(!v)detailMisses.absent++;
+ else if(v.detailInputKey!==detailInputKey(p))detailMisses.changed++;
+ else if(v.detailStatus!=='ok'||v.availability!=='available')detailMisses.incomplete++;
+ else if(v.availabilityUntil!=null&&v.availabilityUntil<=Date.now())detailMisses.expired++;
+ else detailMisses.policy++;
+}
 // Only reuse details for a listing independently found in the new list.
 // Match only a freshly listed, structurally identical property. Never copy old ad content.
 function eligible591(p,demands){
@@ -351,7 +361,7 @@ function needsSinyiDetail(p,task){
 async function enrichSinyi(tabId,data,task,control={}){
  const roundKey='detailRound_'+task.source,cacheKey='searchDetails_'+task.source,saved=await readPageDetailCache([roundKey,cacheKey],task),cache=saved[cacheKey]||{},sameRound=saved[roundKey]===task.roundId;
  const rows=filterTaskRows(data.rows||[],task).filter(p=>needsSinyiDetail(p,task)&&((/^sinyi:[A-Za-z0-9]+$/.test(p.id||'')&&p.url==='https://www.sinyi.com.tw/buy/house/'+p.id.slice(6))||(/^yungching:\d+$/.test(p.id||'')&&p.url==='https://buy.yungching.com.tw/house/'+p.id.slice(10)))&&(task.demands||[]).some(d=>BuyerMatchEngine.evaluate(d,p).status!=='excluded'));
- const wanted=[...new Map(rows.map(p=>[p.id,p])).values()].filter(p=>{if(reusableDetail(cache[p.id],p,task,sameRound)){searchMetrics.detailsReused++;return false;}return true;});
+ const wanted=[...new Map(rows.map(p=>[p.id,p])).values()].filter(p=>{if(reusableDetail(cache[p.id],p,task,sameRound)){searchMetrics.detailsReused++;return false;}countDetailMiss(cache[p.id],p);return true;});
  if(task.deferDetails)return deferredPageRows(data,rows,wanted,cache,task);
  for(let offset=0;offset<wanted.length;offset+=3){
  if(control.expired)throw Error('搜尋已中止');
@@ -458,7 +468,7 @@ function verify591Rows(tabId,rows,control={}){
 async function check591Cooldown(){const {detail591Rate}=await BuyerStorage.get('detail591Rate');if(detail591Rate?.until>Date.now())throw Error('591 暫時限流，請於 '+new Date(detail591Rate.until).toLocaleTimeString('zh-TW',{timeZone:'Asia/Taipei'})+' 後重試未完成範圍');}
 async function enrich591(tabId,data,task,control={}){
  const savedDetails=await readPageDetailCache(['detailCache','detailCacheRound'],task),detailCache=savedDetails.detailCache||{},sameRound=!!task.roundId&&savedDetails.detailCacheRound===task.roundId,now=Date.now();const candidates=filterTaskRows(data.rows||[],task).filter(p=>/https:\/\/sale\.591\.com\.tw\/home\/house\/detail\/2\/\d+\.html$/.test(p.url||'')&&eligible591(p,task.demands));
- const wanted=[...new Map(candidates.map(p=>[p.id,p])).values()].filter(p=>{if(reusableDetail(detailCache[p.id],p,task,sameRound)){searchMetrics.detailsReused++;return false;}return true;});
+ const wanted=[...new Map(candidates.map(p=>[p.id,p])).values()].filter(p=>{if(reusableDetail(detailCache[p.id],p,task,sameRound)){searchMetrics.detailsReused++;return false;}countDetailMiss(detailCache[p.id],p);return true;});
  // Save small batches so completed checks survive an interrupted page.
  if(task.deferDetails)return deferredPageRows(data,candidates,wanted,detailCache,task);
  for(let offset=0;offset<wanted.length;offset+=3){
@@ -635,7 +645,10 @@ async function rememberVerified(rows,checks,job,chunk){if(!checks.length)return;
  if(chunk.dirty>=18)await flushDetailCache(chunk);
 }
 async function runDailyDetailRetry(job){
- const chunk={};
+ // Preserve full checkpoints, updating only changed slots between batches.
+ const chunk={},listings=Object.values(job.listings);
+ const slots=new Map(Object.keys(job.listings).map((key,i)=>[key,i]));
+ const updateSlot=id=>{listings[slots.get(String(id))]=job.listings[id];};
  if(job.detailRetry.initial&&!searchTabs)searchTabs=[];const until=Date.now()+60000;
  try{while(job.detailRetry.pending.length){if(await holdOffline(job))return;
   const {job:latest,pauseRequest}=await searchControl();if(latest?.id!==job.id||latest.status!=='running')return;if(pauseRequest?.id===job.id&&await pauseBoundary(job))return;
@@ -655,8 +668,9 @@ async function runDailyDetailRetry(job){
    checks=rows.map(p=>({id:p.id,availability:'unknown',detailStatus:'failed',detailAttemptedAt:new Date().toISOString(),detailError:String(error.message||error),...(/限流|冷卻/.test(String(error.message||error))?{detailRateLimited:true}:{})}));}
   if(offlineNow()&&checks.some(c=>c.detailStatus!=='ok')&&await holdOffline(job))return;delete job.detailRetry.recovering;if(job.detailRetry.initial){const source=job.sources[first.source];if(source){source.timing=source.timing||{};source.timing.detailsMs=(source.timing.detailsMs||0)+Date.now()-detailAt;}noteSearchMetric('details',first.source,detailAt,checks.some(c=>c.detailStatus==='ok'));}const current=(await searchControl()).job;if(current?.id!==job.id||current.status!=='running')return;const perf=performanceRow(job,first.source);if(perf){perf.detailChecks+=rows.length;perf.detailMs+=Date.now()-detailAt;perf.failedDetails+=rows.filter(r=>!checks.some(c=>c.id===r.id&&c.detailStatus==='ok')).length;}
   for(const row of rows){const fresh={...row};delete fresh.pendingListKey;for(const key of ['detailError','detailCheckedAt','detailRateLimited','detailRetryAt','availabilityReason'])delete fresh[key];const check=checks.find(p=>p.id===row.id)||{availability:'unknown',detailStatus:'failed',detailError:'核對未回傳結果',detailAttemptedAt:new Date().toISOString()};job.listings[row.id]={...fresh,...check,detailAttempts:(row.detailAttempts||0)+1,seenAt:new Date().toISOString()};}
-  if(job.detailRetry.initial)await rememberVerified(rows,checks,job,chunk);job.resultVersion=(job.resultVersion||0)+1;const processed=new Set(ids);job.detailRetry.pending=job.detailRetry.pending.filter(id=>!processed.has(id));job.detailRetry.done+=ids.length;if(job.detailRetry){const streak=job.detailRetry.failuresBySource||(job.detailRetry.failuresBySource={}),ok=checks.some(c=>c.detailStatus==='ok'&&['available','unavailable'].includes(c.availability));streak[first.source]=ok?0:(streak[first.source]||0)+1;const limited=checks.some(c=>c.detailRateLimited);if(limited||streak[first.source]>=3){const deferred=job.detailRetry.pending.filter(id=>job.listings[id]?.source===first.source);for(const id of deferred)job.listings[id]={...job.listings[id],availability:'unknown',detailStatus:'failed',detailError:limited?'原站限流，已停止後續補讀；冷卻後可重試':'此來源連續 3 批未能核實，已停止後續補讀；可稍後重試',...(limited?{detailRateLimited:true}:{})};const skipped=new Set(deferred);job.detailRetry.pending=job.detailRetry.pending.filter(id=>!skipped.has(id));job.detailRetry.done+=deferred.length;job.detailRetry.deferred=(job.detailRetry.deferred||0)+deferred.length;const metric=performanceRow(job,first.source);if(metric)metric.deferredDetails+=deferred.length;}}job.lastProgressAt=new Date().toISOString();job.active=[];
-  job.feed={...job.feed,incremental:true,listings:Object.values(job.listings)};await saveSearch({job});await flushSearchMetrics();if(await pauseBoundary(job))return;
+  if(job.detailRetry.initial)await rememberVerified(rows,checks,job,chunk);job.resultVersion=(job.resultVersion||0)+1;const processed=new Set(ids);job.detailRetry.pending=job.detailRetry.pending.filter(id=>!processed.has(id));job.detailRetry.done+=ids.length;if(job.detailRetry){const streak=job.detailRetry.failuresBySource||(job.detailRetry.failuresBySource={}),ok=checks.some(c=>c.detailStatus==='ok'&&['available','unavailable'].includes(c.availability));streak[first.source]=ok?0:(streak[first.source]||0)+1;const limited=checks.some(c=>c.detailRateLimited);if(limited||streak[first.source]>=3){const deferred=job.detailRetry.pending.filter(id=>job.listings[id]?.source===first.source);for(const id of deferred)job.listings[id]={...job.listings[id],availability:'unknown',detailStatus:'failed',detailError:limited?'原站限流，已停止後續補讀；冷卻後可重試':'此來源連續 3 批未能核實，已停止後續補讀；可稍後重試',...(limited?{detailRateLimited:true}:{})};deferred.forEach(updateSlot);const skipped=new Set(deferred);job.detailRetry.pending=job.detailRetry.pending.filter(id=>!skipped.has(id));job.detailRetry.done+=deferred.length;job.detailRetry.deferred=(job.detailRetry.deferred||0)+deferred.length;const metric=performanceRow(job,first.source);if(metric)metric.deferredDetails+=deferred.length;}}job.lastProgressAt=new Date().toISOString();job.active=[];
+  ids.forEach(updateSlot);
+  job.feed={...job.feed,incremental:true,listings};await saveSearch({job});await flushSearchMetrics();if(await pauseBoundary(job))return;
   if(Date.now()>=until&&job.detailRetry.pending.length){await resumeAlarm();return;}
  }
  }finally{await flushDetailCache(chunk);}

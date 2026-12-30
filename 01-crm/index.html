@@ -1017,7 +1017,7 @@
     <div class="header-search-spacer"></div>
     <div class="search-wrap" id="searchWrap">
         <span class="search-icon"><i class="ti ti-search" style="font-size:16px"></i></span>
-        <input type="text" id="searchInput" placeholder="搜尋姓名、電話、社區、需求、聯繫紀錄…" oninput="onSearchInput()" onkeydown="if(event.key==='Escape'){clearSearch();event.preventDefault();}">
+        <input type="text" id="searchInput" placeholder="搜尋姓名、電話、社區、需求、聯繫紀錄…" oninput="if(!event.isComposing&&!searchComposing)onSearchInput()" onkeydown="if(event.key==='Escape'){clearSearch();event.preventDefault();}">
         <button type="button" class="search-clear" onclick="clearSearch()" aria-label="清除搜尋" title="清除搜尋（Esc）"><i class="ti ti-x"></i></button>
     </div>
     <button class="btn-add" onclick="openAdd()">＋ 新增客戶</button>
@@ -2025,9 +2025,19 @@ window.onerror = function(msg, url, line, col, err) {
 })();
 // ── 搜尋 debounce（避免每鍵觸發完整 render）──
 var _searchTimer = null;
+let searchComposing=false;
+document.getElementById('searchInput').addEventListener('compositionstart',()=>{
+    searchComposing=true;
+    clearTimeout(_searchTimer);
+    _searchTimer=null;
+});
+document.getElementById('searchInput').addEventListener('compositionend',()=>{
+    searchComposing=false;
+    onSearchInput();
+});
 function debouncedRender() {
     if (_searchTimer) clearTimeout(_searchTimer);
-    _searchTimer = setTimeout(function() { _searchTimer = null; render(); }, 300);
+    _searchTimer = setTimeout(function() { _searchTimer = null; render(); }, 150);
 }
 function onSearchInput() {
     var inp = document.getElementById('searchInput');
@@ -2249,7 +2259,18 @@ function deleteCustomDist(btn, name) {
 let DB;
 try { DB = JSON.parse(CRMCustomerStorage.get() || '[]'); } catch(e) { console.error('DB載入失敗:', e); DB = []; }
 var _dbMap = {};
-function rebuildDbMap(){ _dbMap={}; DB.forEach(function(c){ _dbMap[c.id]=c; }); }
+var countKeys=[],categoryCounts;
+function rebuildDbMap(){
+    _dbMap={};
+    let changed=countKeys.length!==DB.length;
+    DB.forEach((c,i)=>{
+        _dbMap[c.id]=c;
+        const key=c._system?'S':c._deleted?'D':(c.archived?'A':'L')+getTypes(c).join('|');
+        if(countKeys[i]!==key){changed=true;countKeys[i]=key;}
+    });
+    countKeys.length=DB.length;
+    if(changed)categoryCounts=null;
+}
 function dbById(id){ return _dbMap[id] || DB.find(function(x){return x.id===id;}); }
 rebuildDbMap();
 // 資料遷移：type → types 陣列
@@ -2769,15 +2790,28 @@ function mergeClientChanges(base,local,remote,useCloud){
     return Object.keys(left).some(k=>left[k]>(right[k]||'')) ||
         (remoteLogs && Array.isArray(base.contactLog) && base.contactLog.some(r=>!remoteLogs.has(r?.logId)));
 }
+// Always compare to the last successful write, including after a cloud merge or rollback.
+var savedRowsJSON, savedRows;
 function _stampUpdatedAt() {
-    const now=new Date().toISOString(), oldMap=new Map();
-    try { for(const c of JSON.parse(_lastSyncJSON||'[]'))oldMap.set(c.id,c); } catch(e){console.warn('無法讀取前次同步快照');}
-    for(const c of DB){
-        const prev=oldMap.get(c.id);
-        if(!c.id||JSON.stringify(prev)===JSON.stringify(c))continue;
-        if(!c._system&&!c._deleted)stampClientChanges(c,prev,now);
-        c.updatedAt=now;
+    if(!savedRows || savedRowsJSON!==_lastSyncJSON){
+        savedRows=new Map();
+        try { for(const c of JSON.parse(_lastSyncJSON||'[]'))savedRows.set(c.id,JSON.stringify(c)); }
+        catch(e){console.warn('無法讀取前次同步快照');}
+        savedRowsJSON=_lastSyncJSON;
     }
+    const now=new Date().toISOString(), next=new Map();
+    const parts=DB.map(c=>{
+        const old=savedRows.get(c.id);
+        let json=JSON.stringify(c);
+        if(c.id&&old!==json){
+            if(!c._system&&!c._deleted)stampClientChanges(c,old?JSON.parse(old):undefined,now);
+            c.updatedAt=now;
+            json=JSON.stringify(c);
+        }
+        next.set(c.id,json);
+        return json;
+    });
+    return {json:'['+parts.join(',')+']',next};
 }
 function _setDirty() { _localDirtyUntil = Date.now() + 60000; try { localStorage.setItem('_localDirtyUntil', String(_localDirtyUntil)); } catch(e){} }
 // 多分頁衝突偵測：其他分頁寫入 reCRM 時提示
@@ -2812,11 +2846,10 @@ function commitCustomerAction(immediate=false) {
     return false;
 }
 function persist() {
-    _stampUpdatedAt();
-    var newJSON = JSON.stringify(DB);
+    var {json:newJSON,next:nextRows} = _stampUpdatedAt();
     var ok = _safeSetItem('reCRM', newJSON);
     if (ok) {
-        _lastSyncJSON = newJSON;
+        _lastSyncJSON = savedRowsJSON = newJSON; savedRows=nextRows;
         _crmMarkPending();
         _setDirty();
         if (_syncTimer) clearTimeout(_syncTimer);
@@ -2825,11 +2858,10 @@ function persist() {
     return ok;
 }
 function persistAndSyncNow() {
-    _stampUpdatedAt();
-    var newJSON = JSON.stringify(DB);
+    var {json:newJSON,next:nextRows} = _stampUpdatedAt();
     var ok = _safeSetItem('reCRM', newJSON);
     if (!ok) return false;
-    _lastSyncJSON = newJSON;
+    _lastSyncJSON = savedRowsJSON = newJSON; savedRows=nextRows;
     _crmMarkPending();
     _setDirty();
     if (_syncTimer) clearTimeout(_syncTimer);
@@ -4381,7 +4413,16 @@ function showThisMonth() {
 }
 
 // ── Render ──
-function customerSearchReasons(c,q){return CustomerSearch.reasons(c,q,{completed:DB.find(r=>r.id==='_personalSchedules'&&!r._deleted),filter:curFilter,rental:hasType(c,'租案管理'),landlordTypes:getMergedLandlordTypes(c),landlord:c.linkedLandlordId?dbById(c.linkedLandlordId):null});}
+var renderSearch;
+function customerSearchReasons(c,q){
+    q=String(q||'').trim().toLowerCase();
+    if(!q)return [];
+    const ctx=renderSearch?.q===q&&renderSearch.filter===curFilter?renderSearch:null;
+    if(ctx?.hits.has(c))return ctx.hits.get(c);
+    const hits=CustomerSearch.reasons(c,q,{completed:ctx?ctx.completed:DB.find(r=>r.id==='_personalSchedules'&&!r._deleted),filter:curFilter,rental:hasType(c,'租案管理'),landlordTypes:getMergedLandlordTypes(c),landlord:c.linkedLandlordId?dbById(c.linkedLandlordId):null});
+    if(ctx)ctx.hits.set(c,hits);
+    return hits;
+}
 function getData() {
     const q = document.getElementById('searchInput').value.trim().toLowerCase();
     // 排除已刪除的資料、系統紀錄、以及範本/業績等特殊容器紀錄
@@ -4887,6 +4928,7 @@ function render() {
     var _ms = document.querySelector('.main-scroll'); if (_ms) _ms.style.paddingTop = '';
     rebuildDbMap();
     // 單次遍歷計算所有計數（避免 TYPES.length * 2 次重複 filter）
+    if(!categoryCounts){
     var _allActive = 0, _trashN = 0;
     var _typeActive = {}, _typeArch = {};
     TYPES.forEach(function(t){ _typeActive[t]=0; _typeArch[t]=0; });
@@ -4907,9 +4949,11 @@ function render() {
         var archEl = _caEls[t] || (_caEls[t] = document.getElementById('ca-'+t));
         if (archEl) archEl.textContent = arch ? '（'+arch+'）' : '';
     });
+    categoryCounts=_typeArch;
+    }
     // 封存切換按鈕：僅在可封存的類型頁面顯示
     document.getElementById('mailEntry').hidden = curFilter !== '成交客戶';
-    var showToggle = ARCHIVABLE.includes(curFilter) && (_typeArch[curFilter] || 0) > 0;
+    var showToggle = ARCHIVABLE.includes(curFilter) && (categoryCounts[curFilter] || 0) > 0;
     document.getElementById('archiveToggle').style.display = showToggle ? '' : 'none';
 
     // 總覽 vs 列表切換
@@ -4956,6 +5000,10 @@ function render() {
         expList.innerHTML = '';
     }
 
+    renderSearch=q?{q:q.toLowerCase(),filter:curFilter,hits:new WeakMap(),completed:DB.find(r=>r.id==='_personalSchedules'&&!r._deleted)}:null;
+    try { renderCustomerList(); } finally { renderSearch=null; }
+}
+function renderCustomerList(){
     const list = getData();
     updateActiveFilterBar();
     const grid = document.getElementById('grid');
@@ -14710,14 +14758,38 @@ function deleteMktTemplate(idx) {
 <script src="transcript-import.js?v=20261221land3"></script>
 <script src="portrait-matting.js?v=20260928sync1"></script>
 <script src="brand-banner.js?v=20260928sync1"></script>
-<script src="image-storage.js?v=20260928sync1"></script>
+<template id="imageModules"><script src="image-storage.js?v=20260928sync1"></script>
 <script src="image-redaction.js?v=20260928sync1"></script>
 <script src="image-studio.js?v=20261005audit210"></script>
 <script src="image-layouts.js?v=20260928sync1"></script>
 <script src="image-ai.js?v=20261005audit210"></script>
 <script src="image-ai-editor.js?v=20261005audit210"></script>
 <script src="image-enhance.js?v=20261005audit210"></script>
-<script src="image-composer.js?v=20261005audit210"></script>
+<script src="image-composer.js?v=20261005audit210"></script></template>
+<script>
+let imageToolsReady;
+function loadImageTools(){
+    if(!imageToolsReady)imageToolsReady=(async()=>{
+        const urls=Array.from(document.getElementById('imageModules').content.querySelectorAll('script'),s=>s.getAttribute('src'));
+        for(const url of urls){
+            if(document.querySelector('script[data-image-ready][src="'+url+'"]'))continue;
+            await new Promise((ok,fail)=>{
+                const s=document.createElement('script');
+                s.src=url;s.onload=()=>{s.dataset.imageReady='1';ok();};
+                s.onerror=()=>{s.remove();fail(Error('圖片工具載入失敗'));};
+                document.head.append(s);
+            });
+        }
+        if(window.openImageComposer===openImageWhenReady)throw Error('圖片工具未初始化');
+    })().catch(e=>{imageToolsReady=null;throw e;});
+    return imageToolsReady;
+}
+async function openImageWhenReady(){
+    try{await loadImageTools();window.openImageComposer();}
+    catch{showToast('圖片工具載入失敗，請檢查連線後重試','warn');}
+}
+window.openImageComposer=openImageWhenReady;
+</script>
 <script src="area-editor.js?v=20261118tabs401"></script>
 <script src="sync-notice.js?v=20261005audit210"></script>
 <script src="detail-properties.js?v=20261230schedule2"></script>
@@ -14736,10 +14808,10 @@ function deleteMktTemplate(idx) {
 <script src="buyer-grouping.js?v=20261222insights1"></script>
 <script src="inventory-market-engine.js?v=20261220history"></script>
 <script src="inventory-feed-scope.js?v=20261203scope1"></script>
-<script src="inventory-market.js?v=20261229report1"></script>
+<script src="inventory-market.js?v=20261230speed1"></script>
 <script src="buyer-schedule.js?v=20261230flow1"></script>
 <script src="daily-search-report.js?v=20261220timing"></script>
-<script src="buyer-match.js?v=20261230flow1"></script>
+<script src="buyer-match.js?v=20261230speed1"></script>
 <script src="bulk-search.js?v=20261223diag1"></script>
 <script src="seller-layout.js?v=20261118tabs401"></script>
 <script src="template-archive.js?v=20261007drag289"></script>
