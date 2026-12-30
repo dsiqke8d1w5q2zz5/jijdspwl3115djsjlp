@@ -8469,7 +8469,7 @@ function applyScheduleAction(action,owner,row,editedMemo) {
         if(!records.doneSchedules)records.doneSchedules=[];
         records.doneSchedules.unshift({id:_newSchedId(),clientId:personal?'':owner.id,
             clientName:personal?'個人行程':owner.name,personal,date,time,memo,propertyRef,schedType,
-            doneAt:now,updatedAt:now});
+            remind:row.remind===true,doneAt:now,updatedAt:now});
         if(!personal){
             if(!owner.history)owner.history=[];
             owner.history.push({type:'schedule_done',time:now,detail:'【已完成行程】'+isoToROC(date)+(time?' '+time:'')+(memo?' '+memo:'')});
@@ -9096,6 +9096,9 @@ function applyDoneAction(container,key,action,snapshot) {
         if(!personal)Object.assign(fields,{propertyRef:item.propertyRef,schedType:item.schedType});
         if(schedules){
             if(!owner.schedules)owner.schedules=[];
+            // 還原時重新啟用，提醒服務會略過啟用前已到期的通知。舊紀錄不推定已勾選。
+            fields.remind=item.remind===true;
+            if(fields.remind)fields.reminderSetAt=now;
             owner.schedules.push({...fields,id:_newSchedId(),date:item.date,time:item.time});
         }else{
             if(!owner.todos)owner.todos=[];
