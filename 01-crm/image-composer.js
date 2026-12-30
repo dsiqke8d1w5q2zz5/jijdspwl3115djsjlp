@@ -248,6 +248,7 @@
     function buildTabs(){
         const header=dialog.querySelector('.ic-head'),toolbar=dialog.querySelector('.ic-toolbar'),side=dialog.querySelector('.ic-controls');
         const uploads=document.createElement('div');uploads.className='ic-header-uploads';uploads.append($('icBackground').closest('label'),$('icClear'));header.insertBefore(uploads,$('icClose'));
+        Image591.mount(uploads,decode,busy);
         const nav=document.createElement('div');nav.className='ic-tabs';nav.setAttribute('role','tablist');nav.setAttribute('aria-label','圖片編輯功能');toolbar.prepend(nav);
         const person=$('icUsePerson').closest('section'),output=dialog.querySelector('.ic-output');person.id='icPersonSection';output.id='icOutputSection';
         const note=side.querySelector(':scope > .ic-note');if(note)output.append(note);output.open=true;output.querySelector('summary').hidden=true;

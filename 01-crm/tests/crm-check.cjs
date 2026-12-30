@@ -47,7 +47,7 @@ if(publishing||process.argv.includes('--publish-check')){
 }
 console.log('PASS',version,assets.size,'local cache assets and script syntax');
 if(!publishing&&process.argv.includes('--assets'))process.exit(0);
-for(const name of ['reminders.worker.mjs','crm-contract.test','buyer-parking-types.test','buyer-schedule.test','schedule-sync.test','customer-storage-blocks.browser','crm-release.browser','image-fit.browser','image-text-select.browser','edit-layout.browser','performance-intermediary.browser','performance-multiple-intermediaries.browser']){
+for(const name of ['reminders.worker.mjs','crm-contract.test','buyer-parking-types.test','buyer-schedule.test','schedule-sync.test','customer-storage-blocks.browser','crm-release.browser','image-591.browser','image-fit.browser','image-text-select.browser','edit-layout.browser','performance-intermediary.browser','performance-multiple-intermediaries.browser']){
  const run=spawnSync(process.execPath,[path.join(__dirname,name.endsWith('.mjs')?name:name+'.cjs')],{cwd:path.dirname(root),stdio:'inherit',timeout:90000,env:{...process.env,PLAYWRIGHT_MODULE:'playwright'}});
  if(run.error)throw run.error;
  if(run.status!==0)process.exit(1);
