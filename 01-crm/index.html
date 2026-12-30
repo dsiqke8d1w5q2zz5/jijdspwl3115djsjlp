@@ -2255,9 +2255,34 @@ rebuildDbMap();
 // 資料遷移：type → types 陣列
 // 資料遷移
 var RENAME_MAP = {'租件管理':'租案管理','潛在開發':'商機募集'};
+function _crmCanonical(value) {
+    if(Array.isArray(value))return '['+value.map(_crmCanonical).join(',')+']';
+    if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(function(k){return JSON.stringify(k)+':'+_crmCanonical(value[k]);}).join(',')+'}';
+    return JSON.stringify(value);
+}
+// 同步只保存有變動欄位的版本。列存在與否獨立記錄，避免舊副本復活已刪列。
+function clientLists() { return ['contactLog','bDemands','sProperties','rProperties','deals','dAddrs']; }
+function clientRowKey(list) { return list==='contactLog'?'logId':'propertyKey'; }
+function ensureClientIds(c,legacy=true) {
+    for(const list of clientLists()){
+        if(!Array.isArray(c[list]))continue;
+        const key=clientRowKey(list), used=new Set(c[list].map(r=>r?.[key]));
+        for(const row of c[list]){
+            if(!row || typeof row!=='object' || row[key])continue;
+            if(!legacy){ row[key]=globalThis.crypto?.randomUUID?.()||uid(); continue; }
+            const raw=_crmCanonical(Object.fromEntries(Object.entries(row).filter(([k])=>!k.endsWith('DriveUrl')&&k!==key)));
+            const prefix='legacy_'+_hashStr(raw)+'_'+_hashStr([...raw].reverse().join(''))+'_';
+            let n=0;
+            while(used.has(prefix+n))n++;
+            row[key]=prefix+n;
+            used.add(row[key]);
+        }
+    }
+}
 function migrateDB() {
     DB.forEach(function(c) {
         if (c._system) return;
+        ensureClientIds(c);
         if (!c.types) c.types = c.type ? [c.type] : [];
         if (RENAME_MAP[c.type]) c.type = RENAME_MAP[c.type];
         c.types = c.types.map(function(t){ return RENAME_MAP[t] || t; });
@@ -2623,11 +2648,96 @@ var _ctEls = {}, _caEls = {};
 <script>
 var CLOUD_URL = 'https://script.google.com/macros/s/AKfycbyKZfyP9__lWhLjsEtSvwrfZha-7mxeYzrfFCX0fDV7je4UPPOTAEJ1b1Gl0Q2rejpf/exec';
 var _syncTimer = null;
+function clientFields(a,b){
+    const skip=new Set([...clientLists(),'typeNotes','updatedAt','history','schedules','todos','searchReportEvents','doneSchedules','doneTodos','dismissed']);
+    return [...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>!k.startsWith('_')&&!skip.has(k));
+}
+function clientRows(c,list){
+    const rows=c[list]||[], key=clientRowKey(list);
+    if(!Array.isArray(rows)||rows.some(r=>!r?.[key]))return null;
+    const map=new Map(rows.map(r=>[r[key],r]));
+    return map.size===rows.length?map:null;
+}
+function stampClientChanges(c,prev,now){
+    ensureClientIds(c,false);
+    if(!prev)return;
+    ensureClientIds(prev);
+    const versions={...prev._fieldSync,...c._fieldSync};
+    const last=Object.values(versions).reduce((v,s)=>typeof s==='string'&&s>v?s:v,'');
+    const stamp=(last.slice(0,24)>=now && Number.isFinite(Date.parse(last.slice(0,24))) ?
+        new Date(Date.parse(last.slice(0,24))+1).toISOString():now)+'|'+uid();
+    function mark(path){versions[JSON.stringify(path)]=stamp;}
+    function fields(a,b,path,keys=new Set([...Object.keys(a),...Object.keys(b)])){
+        for(const k of keys)if(_crmCanonical(a[k])!==_crmCanonical(b[k]))mark([...path,k]);
+    }
+    fields(c,prev,[],clientFields(c,prev));
+    fields(c.typeNotes||{},prev.typeNotes||{},['typeNotes']);
+    for(const list of clientLists()){
+        const a=clientRows(c,list),b=clientRows(prev,list);
+        if(!a||!b)continue;
+        if(JSON.stringify([...a.keys()])!==JSON.stringify([...b.keys()]))mark([list]);
+        for(const id of new Set([...a.keys(),...b.keys()])){
+            if(!a.has(id)||!b.has(id))mark([list,id]);
+            else fields(a.get(id),b.get(id),[list,id]);
+        }
+    }
+    if(Object.keys(versions).length)c._fieldSync=versions;
+}
+function mergeClientChanges(base,local,remote,useCloud){
+    const a={...local}, b={...remote};
+    for(const c of [a,b]){
+        for(const list of clientLists())if(Array.isArray(c[list]))c[list]=c[list].map(r=>r&&({...r}));
+        ensureClientIds(c);
+    }
+    const left=a._fieldSync||{},right=b._fieldSync||{},versions={...right};
+    for(const [k,v] of Object.entries(left))if(v>(right[k]||''))versions[k]=v;
+    if(Object.keys(versions).length)base._fieldSync=versions;
+    function cloud(path,fallback=useCloud){
+        const k=JSON.stringify(path),x=left[k]||'',y=right[k]||'';
+        return x===y?fallback:y>x;
+    }
+    function fields(out,x,y,path,keys=new Set([...Object.keys(x),...Object.keys(y)])){
+        for(const k of keys){
+            const src=cloud([...path,k])?y:x;
+            if(Object.prototype.hasOwnProperty.call(src,k))out[k]=src[k];
+            else delete out[k];
+        }
+    }
+    fields(base,a,b,[],clientFields(a,b));
+    base.typeNotes={};
+    fields(base.typeNotes,a.typeNotes||{},b.typeNotes||{},['typeNotes']);
+    for(const list of clientLists()){
+        if(!a[list]&&!b[list])continue;
+        const x=clientRows(a,list),y=clientRows(b,list);
+        if(!x||!y)continue;
+        const order=cloud([list])?[y,x]:[x,y], rows=[];
+        for(const id of new Set([...order[0].keys(),...order[1].keys()])){
+            const path=[list,id];
+            if(!x.has(id)||!y.has(id)){
+                const src=cloud(path,list==='contactLog'?y.has(id):useCloud)?y:x;
+                if(src.has(id))rows.push(src.get(id));
+            }else{
+                const row={};
+                fields(row,x.get(id),y.get(id),path);
+                rows.push(row);
+            }
+        }
+        if(list==='contactLog'&&rows.length>Math.max(x.size,y.size))rows.sort((r,s)=>String(s.time||'').localeCompare(String(r.time||'')));
+        if(rows.length||base[list]||versions[JSON.stringify([list])])base[list]=rows;
+    }
+    const remoteLogs=clientRows(b,'contactLog');
+    return Object.keys(left).some(k=>left[k]>(right[k]||'')) ||
+        (remoteLogs && Array.isArray(base.contactLog) && base.contactLog.some(r=>!remoteLogs.has(r?.logId)));
+}
 function _stampUpdatedAt() {
-    var now = new Date().toISOString();
-    var oldMap = {};
-    try { var old = JSON.parse(_lastSyncJSON || '[]'); old.forEach(function(c){ if(c.id) oldMap[c.id] = JSON.stringify(c); }); } catch(e){}
-    DB.forEach(function(c) { if (!c.id) return; if (oldMap[c.id] !== JSON.stringify(c)) c.updatedAt = now; });
+    const now=new Date().toISOString(), oldMap=new Map();
+    try { for(const c of JSON.parse(_lastSyncJSON||'[]'))oldMap.set(c.id,c); } catch(e){console.warn('無法讀取前次同步快照');}
+    for(const c of DB){
+        const prev=oldMap.get(c.id);
+        if(!c.id||JSON.stringify(prev)===JSON.stringify(c))continue;
+        if(!c._system&&!c._deleted)stampClientChanges(c,prev,now);
+        c.updatedAt=now;
+    }
 }
 function _setDirty() { _localDirtyUntil = Date.now() + 60000; try { localStorage.setItem('_localDirtyUntil', String(_localDirtyUntil)); } catch(e){} }
 // 多分頁衝突偵測：其他分頁寫入 reCRM 時提示
@@ -2840,11 +2950,6 @@ function verifySyncResult(status) {
 function _crmSyncKey(row) {
     return ['__perfRecords','__templates','__signingTemplates','__otherTemplates','__checkIn'].find(function(k){return row[k];}) || row.id;
 }
-function _crmCanonical(value) {
-    if(Array.isArray(value))return '['+value.map(_crmCanonical).join(',')+']';
-    if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(function(k){return JSON.stringify(k)+':'+_crmCanonical(value[k]);}).join(',')+'}';
-    return JSON.stringify(value);
-}
 var _expectedCloudData = null, _uploadedLocalJSON = null;
 var _syncRetryCount = 0;
 var _expectedCloudCount = null; // 上一次上傳後雲端「應該」有的 DB 長度，用於 verify 比對
@@ -3038,7 +3143,7 @@ function autoFetchCloud(force, onDone) {
                 // 逐筆合併：比較 updatedAt，保留較新的
                 var localMap = {};
                 DB.forEach(function(c){ if(c.id) localMap[c.id] = c; });
-                var merged = [];
+                var merged = [], needsCustomerUpload=false;
                 var cloudIds = {};
                 // 子陣列合併：按 id 比 updatedAt 保留較新者（含 _deleted），對沒 id 的舊資料 fallback 用 date+time+memo
                 function _mergeItemArr(localArr, cloudArr) {
@@ -3110,7 +3215,10 @@ function autoFetchCloud(force, onDone) {
                     var cTime = cc.updatedAt || '';
                     var lTime = local.updatedAt || '';
                     var useCloud = !lTime || (cTime && cTime > lTime);
-                    var base = useCloud ? cc : local;
+                    var base = {...(useCloud ? cc : local)};
+                    if(!cc._system&&!local._system&&!cc._deleted&&!local._deleted){
+                        if(mergeClientChanges(base,local,cc,useCloud))needsCustomerUpload=true;
+                    }
                     // 一般客戶：對 schedules / todos 做子陣列合併（保留雙方較新的變更）
                     base.schedules = mergeScheduleRows(local.schedules, cc.schedules);
                     base.searchReportEvents = _mergeItemArr(local.searchReportEvents, cc.searchReportEvents).map(function(row){
@@ -3141,7 +3249,7 @@ function autoFetchCloud(force, onDone) {
                 _lastSyncJSON = JSON.stringify(DB);
                 try { CRMCustomerStorage.set(_lastSyncJSON); window.dispatchEvent(new Event('crm:buyers-saved')); } catch(e) { console.error('localStorage寫入失敗', e); showToast('最新資料已載入，但尚未存入手機；請先匯出備份，勿關閉頁面', 'error', 10000); }
                 render();
-                if (needsScheduleUpload) {
+                if (needsScheduleUpload || needsCustomerUpload) {
                     _crmMarkPending();
                     if (typeof onDone !== 'function' && !_syncInFlight) {
                         if (_syncTimer) clearTimeout(_syncTimer);
@@ -5191,7 +5299,7 @@ function renderCard(c) {
 // ── Inline Note Edit ──
 function editNoteInline(id, el, noteType) {
     closeCardMenu();
-    const c = DB.find(x => x.id === id);
+    let c = DB.find(x => x.id === id);
     if (!c) return;
     // 解析 key：確保是有效的備註類型
     var key = _resolveNoteType(noteType) || _resolveNoteType(curFilter) || (c.types && c.types.find(function(t){return _VALID_NOTE_TYPES[t];})) || '';
@@ -5226,6 +5334,8 @@ function editNoteInline(id, el, noteType) {
         ta.removeEventListener('blur', save);
         var val = ta.value.trim();
         if (val !== original) {
+            c=DB.find(x=>x.id===id&&!x._deleted);
+            if(!c)return showToast('客戶已移除','warn');
             if (!c.typeNotes) c.typeNotes = {};
             if (!c.history) c.history = [];
             c.history.push({ type:'note', time: new Date().toISOString(), value: val });
@@ -8305,9 +8415,13 @@ function quickContactLog(clientId, editIdx, inlineMount) {
         var memo = box.querySelector('[data-quick-field=\"cl-memo\"]').value.trim();
         if (!date) { showToast('請選擇日期', 'warn'); return; }
         if (!memo) { showToast('請輸入紀錄內容', 'warn'); return; }
-        if (!c.contactLog) c.contactLog = [];
-        if (editing && old) {
-            c.contactLog[editIdx] = { date:date, memo:memo, time:new Date().toISOString() };
+        c=DB.find(x=>x.id===clientId&&!x._deleted);
+        if(!c)return showToast('客戶已移除','warn');
+        if(!c.contactLog)c.contactLog=[];
+        if (editing) {
+            editIdx=c.contactLog.findIndex(r=>old?.logId&&r.logId===old.logId);
+            if(editIdx<0||_crmCanonical(old)!==_crmCanonical(c.contactLog[editIdx]))return showToast('紀錄已變更，請保留輸入並重新開啟','warn');
+            c.contactLog[editIdx] = { ...old,date:date, memo:memo, time:new Date().toISOString() };
         } else {
             c.contactLog.unshift({ date:date, memo:memo, time:new Date().toISOString() });
         }
@@ -8345,9 +8459,12 @@ function showContactLog(clientId) {
 }
 
 function deleteContactLog(clientId, idx) {
+    const target=DB.find(x=>x.id===clientId)?.contactLog?.[idx];
     confirmAction('確定刪除此聯繫紀錄？', function() {
         var c = DB.find(function(x){ return x.id === clientId; });
         if (!c || !c.contactLog) return;
+        idx=c.contactLog.findIndex(r=>target?.logId&&r.logId===target.logId);
+        if(idx<0||_crmCanonical(target)!==_crmCanonical(c.contactLog[idx]))return showToast('紀錄已變更，請重新確認','warn');
         c.contactLog.splice(idx, 1);
         persistAndSyncNow();
         render();
@@ -10509,10 +10626,12 @@ function openAdd() {
 }
 
 var _editViewAs = '';
+var clientEditSnapshot;
 function openEdit(id, viewAs) {
   try {
     _editViewAs = viewAs || '';
     const c=DB.find(x=>x.id===id); if(!c) return;
+    clientEditSnapshot=JSON.parse(JSON.stringify(c));
     editId=id; resetForm();
     document.getElementById('formTitle').textContent='編輯客戶';
     var editDisplayName = c.name;
@@ -10870,6 +10989,14 @@ function updateEditNav() {
 }
 
 function saveClient() {
+    if(editId&&clientEditSnapshot?.id===editId){
+        const latest=DB.find(x=>x.id===editId&&!x._deleted);
+        const keys=['typeNotes',...clientLists().filter(k=>k!=='contactLog'),...clientFields(clientEditSnapshot,latest||{}).filter(k=>k!=='lastContact')];
+        if(!latest||keys.some(k=>_crmCanonical(latest[k])!==_crmCanonical(clientEditSnapshot[k]))){
+            showToast('客戶資料已更新，請先複製輸入內容，再重新開啟核對','warn',9000);
+            return;
+        }
+    }
     if (!validateAreaEditors()) return;
     if(!selectedTypes.length){showToast('請選擇至少一個客戶類型','warn');return;}
     // 有租案時，確保 selectedTypes 中的主要標籤都歸屬到某個角色
