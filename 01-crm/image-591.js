@@ -13,7 +13,7 @@ window.Image591 = (() => {
   <header><h2 id="cmpHeading">591 專區</h2><span>雙圖對照</span><button type="button" data-action="close" aria-label="關閉 591 專區">關閉</button></header>
   <div class="cmp-body">
    <div class="cmp-settings">
-    <div class="cmp-line"><h3>對照照片</h3><button type="button" data-action="swap">左右互換</button></div>
+    <div class="cmp-line"><h3>對照照片</h3><button type="button" data-action="swap">互換照片</button></div>
     <button type="button" data-action="pair">＋ 一次選兩張照片</button>
     <input hidden type="file" accept="image/*" multiple data-file="pair">
     <p>請先選原圖，再選已處理的照片。這裡只做拼版，不會自動清除雜物。</p>
@@ -39,7 +39,7 @@ window.Image591 = (() => {
   document.body.append(d);
   const q=s=>d.querySelector(s),btn=k=>q('[data-action="'+k+'"]'),field=k=>q('[name="'+k+'"]');
   const canvas=q('canvas'),ctx=canvas.getContext('2d'),status=q('[role=status]');
-  let slots=[null,null],swapped=false,pending=false,frame=0,remember=true;
+  let slots=[null,null],pending=false,frame=0,remember=true;
   const prefs={...defaults};
   function apply(raw){
    for(const [k,fallback] of Object.entries(defaults)){
@@ -63,7 +63,7 @@ window.Image591 = (() => {
    if(!pending)status.textContent=(complete?'1920 × 1440 · 4:3':'請選擇左右兩張照片')+(remember?'':' · 設定無法保存');
   }
   function update(save=true){
-   if(save)try{localStorage.setItem(key,JSON.stringify(swapped?{...prefs,left:prefs.right,right:prefs.left}:prefs));remember=true;}catch{remember=false;}
+   if(save)try{localStorage.setItem(key,JSON.stringify(prefs));remember=true;}catch{remember=false;}
    controls();cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);
   }
   function font(px){ctx.font='bold '+px+'px "Microsoft JhengHei","PingFang TC",sans-serif';}
@@ -136,15 +136,14 @@ window.Image591 = (() => {
     try{
      const next=[];
      for(const file of files)next.push({img:await decode(file,2400),name:file.name});
-     if(name==='pair'){if(swapped)swap();slots=next;}else slots[Number(name.slice(-1))]=next[0];
+     if(name==='pair'){slots=next;}else slots[Number(name.slice(-1))]=next[0];
      pending=false;update(false);
     }catch(error){pending=false;controls();status.textContent=error.message;}
    };
   }
-  function swap(){swapped=!swapped;slots.reverse();apply({...prefs,left:prefs.right,right:prefs.left});}
-  btn('swap').onclick=()=>{swap();update();};
-  btn('reset').onclick=()=>{apply(swapped?{...defaults,left:defaults.right,right:defaults.left}:defaults);update();};
-  btn('clear').onclick=()=>{if(swapped)swap();slots=[null,null];update(false);};
+  btn('swap').onclick=()=>{slots.reverse();update(false);};
+  btn('reset').onclick=()=>{apply(defaults);update();};
+  btn('clear').onclick=()=>{slots=[null,null];update(false);};
   btn('close').onclick=()=>d.close();
   btn('download').onclick=async()=>{
    if(pending||!slots.every(Boolean))return;
@@ -157,7 +156,7 @@ window.Image591 = (() => {
   };
   d.onkeydown=e=>e.stopPropagation();
   launch.onclick=()=>{if(busy())return;d.showModal();update(false);};
-  host.querySelector('#icClear')?.addEventListener('click',()=>{if(swapped)swap();slots=[null,null];paint();});
+  host.querySelector('#icClear')?.addEventListener('click',()=>{slots=[null,null];paint();});
  }
  return {mount};
 })();

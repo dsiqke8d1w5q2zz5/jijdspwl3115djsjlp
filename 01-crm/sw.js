@@ -1,7 +1,7 @@
-var CACHE_NAME = 'crm-v20261230zone1';
+var CACHE_NAME = 'crm-v20261230zone2';
 var URLS_TO_CACHE = [
-  './image-591.js?v=20261230zone1',
-  './image-591.css?v=20261230zone1',
+  './image-591.js?v=20261230zone2',
+  './image-591.css?v=20261230zone2',
   './crm-data.js?v=20261230maint1',
   './crm-period.js?v=20261230maint1',
   './crm-privacy.js?v=20261230maint1',
@@ -65,7 +65,7 @@ var URLS_TO_CACHE = [
   './image-ai-editor.js?v=20261005audit210',
   './image-ai-licenses.txt',
   './image-enhance.js?v=20261005audit210',
-  './image-composer.js?v=20261230zone1',
+  './image-composer.js?v=20261230zone2',
   './image-composer.css?v=20261230text1',
   './area-editor.js?v=20261118tabs401',
   './area-editor.css?v=20261005audit210',
