@@ -3,14 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="robots" content="noindex, nofollow">
-    <meta name="description" content="房仲客戶管理系統 — 買方、庫存屋主、房東、租客、成交、商機一站式 CRM 管理工具">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="房仲CRM">
     <meta name="theme-color" content="#292524">
-    <link rel="manifest" href="manifest.json">
+    <link rel="manifest" href="manifest.json?v=20261230share1">
     <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
     <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
     <link rel="icon" type="image/svg+xml" href="icon-1.svg">
@@ -19,7 +16,25 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-    <title>AgentDesk</title>
+    <title>房仲管家</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="description" content="房仲工作管理系統｜客戶管理、行程安排、物件追蹤。">
+    <link rel="canonical" href="https://dsiqke8d1w5q2zz5.github.io/jijdspwl3115djsjlp/01-crm/">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="zh_TW">
+    <meta property="og:site_name" content="房仲管家">
+    <meta property="og:title" content="房仲管家">
+    <meta property="og:description" content="房仲工作管理系統｜客戶管理、行程安排、物件追蹤。">
+    <meta property="og:url" content="https://dsiqke8d1w5q2zz5.github.io/jijdspwl3115djsjlp/01-crm/">
+    <meta property="og:image" content="https://dsiqke8d1w5q2zz5.github.io/jijdspwl3115djsjlp/01-crm/share-home.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:alt" content="房仲管家｜房仲工作管理系統｜客戶管理、行程安排、物件追蹤。">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="apple-mobile-web-app-title" content="房仲管家">
+    <style>html.crm-shield body>*:not(#crmUnlock){visibility:hidden!important}</style>
+    <script>try{if(localStorage.getItem("crm.screenLock.v1"))document.documentElement.classList.add("crm-shield")}catch{}</script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         .ti { font-size: 1.3em; vertical-align: -0.1em; }
@@ -466,7 +481,7 @@
             /* Header */
             .header { padding: 10px 12px; gap: 6px; flex-wrap: wrap; position: fixed; top: 0; left: 0; right: 0; z-index: 100; margin-top: 0; transform: none; width: 100%; max-width: 100%; border-radius: 0; }
             .layout { margin-top: 0; height: auto; }
-            .header-title { display: none; }
+            .header-title { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); margin:0; }
             .mobile-cloud { flex: 1 1 100% !important; max-width: 100%; justify-content: flex-start; order: 1; }
             .mobile-cloud button.mc-main, .mobile-cloud button.mc-checkin { flex: 1; max-width: calc(25% - 3px); text-align: center; }
             .search-wrap { order: 2; flex: 1 1 calc(50% - 4px); max-width: calc(50% - 4px); }
@@ -824,7 +839,7 @@
 <link rel="stylesheet" href="daily-search-report.css?v=20261118tabs401">
 <link rel="stylesheet" href="buyer-match.css?v=20261223drop1">
 <script src="./crm-compat.js?v=20261230compat1"></script>
-<script src="./crm-privacy.js?v=20261230safe1"></script>
+<script src="./crm-privacy.js?v=20261230share1"></script>
 <script src="./customer-search.js?v=20261230data1"></script>
 <style>.card-search-hit{font-size:13px;line-height:1.5;color:#526880;overflow-wrap:anywhere;white-space:normal;margin:4px 0 0}</style>
 <style>
@@ -1015,7 +1030,7 @@
 <div id="ptrIndicator" class="ptr-indicator">↓ 下拉刷新</div>
 
 <header class="header">
-    <div class="header-title">房仲管家</div>
+    <h1 class="header-title">房仲管家</h1>
     <div class="header-search-spacer"></div>
     <div class="search-wrap" id="searchWrap">
         <span class="search-icon"><i class="ti ti-search" style="font-size:16px"></i></span>
@@ -1199,16 +1214,16 @@
             </div>
             <div class="dash-sections">
                 <div class="dash-section dash-schedule">
-                    <div class="dash-sec-title" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center"><span><i class="ti ti-calendar-event" style="color:#2563EB"></i> 近期行程<span style="font-size:14px">（15天內）</span></span><span class="dash-sched-btns" style="display:flex;gap:12px;align-items:center"><button class="btn-ic" onclick="showAllSchedules()" title="全部行程" style="font-size:15px;padding:3px 8px"><i class="ti ti-list" style="color:#57534E"></i>全部</button><button class="btn-ic" onclick="showDoneSchedules()" title="已完成" style="font-size:15px;padding:3px 8px"><i class="ti ti-circle-check" style="color:#059669"></i>已完成</button><button class="btn-ic" onclick="addPersonalSchedule()" title="新增個人行程" style="font-size:16px;padding:2px 6px"><i class="ti ti-plus" style="color:#2563EB"></i></button></span></div>
+                    <div class="dash-sec-title" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center"><h2 style="font:inherit;margin:0"><i class="ti ti-calendar-event" style="color:#2563EB"></i> 近期行程<span style="font-size:14px">（15天內）</span></h2><span class="dash-sched-btns" style="display:flex;gap:12px;align-items:center"><button class="btn-ic" onclick="showAllSchedules()" title="全部行程" style="font-size:15px;padding:3px 8px"><i class="ti ti-list" style="color:#57534E"></i>全部</button><button class="btn-ic" onclick="showDoneSchedules()" title="已完成" style="font-size:15px;padding:3px 8px"><i class="ti ti-circle-check" style="color:#059669"></i>已完成</button><button class="btn-ic" onclick="addPersonalSchedule()" title="新增個人行程" style="font-size:16px;padding:2px 6px"><i class="ti ti-plus" style="color:#2563EB"></i></button></span></div>
                     <div class="dash-list" id="dashSchedule"></div>
                 </div>
                 <div class="dash-section dash-todo">
-                    <div class="dash-sec-title" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center"><span><i class="ti ti-checkbox" style="color:#7C3AED"></i> 待辦事項</span><span style="display:flex;gap:12px;align-items:center"><button class="btn-ic" onclick="showDoneTodos()" title="已完成" style="font-size:15px;padding:3px 8px"><i class="ti ti-circle-check" style="color:#059669"></i>已完成</button><button class="btn-ic" onclick="addTodo()" title="新增待辦" style="font-size:16px;padding:2px 6px"><i class="ti ti-plus" style="color:#7C3AED"></i></button></span></div>
+                    <div class="dash-sec-title" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center"><h2 style="font:inherit;margin:0"><i class="ti ti-checkbox" style="color:#7C3AED"></i> 待辦事項</h2><span style="display:flex;gap:12px;align-items:center"><button class="btn-ic" onclick="showDoneTodos()" title="已完成" style="font-size:15px;padding:3px 8px"><i class="ti ti-circle-check" style="color:#059669"></i>已完成</button><button class="btn-ic" onclick="addTodo()" title="新增待辦" style="font-size:16px;padding:2px 6px"><i class="ti ti-plus" style="color:#7C3AED"></i></button></span></div>
                     <div class="dash-list" id="dashTodo"></div>
                 </div>
                 <div class="dash-reminders">
                     <section class="dash-section dash-contracts">
-                        <div class="dash-sec-title"><i class="ti ti-alert-triangle" style="color:#D97706"></i> 合約到期提醒</div>
+                        <h2 class="dash-sec-title"><i class="ti ti-alert-triangle" style="color:#D97706"></i> 合約到期提醒</h2>
                         <div class="dash-contract-group dash-seller">
                             <h3>庫存（15天內）<span data-total="dashExpiringSeller"></span></h3>
                             <div class="dash-list" id="dashExpiringSeller"></div>
@@ -1219,7 +1234,7 @@
                         </div>
                     </section>
                     <section class="dash-section dash-bday">
-                        <div class="dash-sec-title"><i class="ti ti-cake" style="color:#EC4899"></i> 客戶生日提醒<span style="font-size:14px">（7天內）</span><span data-total="dashBirthday"></span></div>
+                        <h2 class="dash-sec-title"><i class="ti ti-cake" style="color:#EC4899"></i> 客戶生日提醒<span style="font-size:14px">（7天內）</span><span data-total="dashBirthday"></span></h2>
                         <div class="dash-list" id="dashBirthday"></div>
                     </section>
                 </div>

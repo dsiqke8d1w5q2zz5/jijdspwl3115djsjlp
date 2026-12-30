@@ -1,14 +1,17 @@
 {
-  "name": "房仲客戶管理系統",
-  "short_name": "房仲CRM",
-  "description": "房仲客戶管理系統 - 經營買方、庫存屋主、租案管理、成交客戶、商機募集",
+  "name": "房仲管家",
+  "short_name": "房仲管家",
+  "description": "房仲工作管理系統｜客戶管理、行程安排、物件追蹤。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#F5F3F0",
   "theme_color": "#292524",
   "orientation": "any",
-  "categories": ["business", "productivity"],
+  "categories": [
+    "business",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "./icon-192.png",

@@ -1,6 +1,6 @@
-var CACHE_NAME = 'crm-v20261230safe1';
+var CACHE_NAME = 'crm-v20261230share1';
 var URLS_TO_CACHE = [
-  './crm-privacy.js?v=20261230safe1',
+  './crm-privacy.js?v=20261230share1',
   './crm-compat.js?v=20261230compat1',
   './crm-access.js?v=20261230access1',
   './buyer-import-worker.js?v=20261226net1',

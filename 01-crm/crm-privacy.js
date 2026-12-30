@@ -49,7 +49,18 @@ async function digest(pin,salt){
 }
 let prefs;
 try{prefs=readLock()}catch{}
-function reset(){last=Date.now();clearTimeout(timer);if(prefs?.delay&&!locked)timer=setTimeout(lock,prefs.delay*60000);}
+let activitySent=0,channel;
+try{channel=new BroadcastChannel('crm.screen.v1');}catch{}
+function reset(activity=false){
+ last=Date.now();clearTimeout(timer);
+ if(prefs?.delay&&!locked)timer=setTimeout(checkIdle,prefs.delay*60000+10);
+ if(activity&&channel&&last-activitySent>1000){activitySent=last;channel.postMessage({kind:'activity'});}
+}
+if(channel)channel.onmessage=({data})=>{
+ if(!prefs||!data)return;
+ if(data.kind==='activity'&&!locked)reset();
+ if(data.kind==='unlock'&&locked&&data.salt===prefs.salt&&data.round===localStorage.getItem(signalKey))unlock();
+};
 function lock(){
  if(locked)return;
  if(!prefs)return settings();
@@ -65,7 +76,10 @@ function lock(){
    const code=await digest(input.value,saved.salt);
    input.value='';
    if(saved!==prefs||code!==saved.hash){warn(d,'密碼不符，請重試');input.focus();return;}
+   const round=localStorage.getItem(signalKey);
    unlock();
+   if(channel)channel.postMessage({kind:'unlock',salt:saved.salt,round});
+   else{localStorage.setItem('crm.unlockNow',JSON.stringify({salt:saved.salt,round,time:Date.now()}));localStorage.removeItem('crm.unlockNow');}
   }catch{warn(d,'無法驗證，請使用原瀏覽器重新開啟');}
   finally{btn.disabled=false;}
  };
@@ -97,10 +111,13 @@ function settings(){
 addEventListener('storage',e=>{
  if(e.key===lockKey){prefs=readLock();if(prefs)lock();else unlock();}
  if(e.key===signalKey&&prefs)lock();
+ if(!channel&&locked&&prefs&&e.key==='crm.unlockNow'&&e.newValue){
+    try{const v=JSON.parse(e.newValue);if(v.salt===prefs.salt&&v.round===localStorage.getItem(signalKey)&&Math.abs(Date.now()-v.time)<5000)unlock();}catch{}
+ }
 });
-function checkIdle(){if(prefs?.delay&&Date.now()-last>=prefs.delay*60000)lock();}
+function checkIdle(){if(!locked&&prefs?.delay&&Date.now()-last>=prefs.delay*60000)lockAll();}
 for(const event of ['keydown','pointerdown','wheel','input'])addEventListener(event,e=>{
- if(!locked&&prefs&&e.isTrusted){checkIdle();if(!locked)reset();}
+ if(!locked&&prefs&&e.isTrusted){checkIdle();if(!locked)reset(true);}
  if(locked&&event==='keydown'&&!lockBox?.contains(e.target)){e.stopImmediatePropagation();e.preventDefault();}
 },true);
 document.addEventListener('visibilitychange',checkIdle);
@@ -234,5 +251,5 @@ function preview(raw,apply,localFile){
  };
  d.showModal();
 }
-return {folder,lockAll,settings,exportMenu,restoreMenu,preview,isLocked:()=>locked};
+return {folder,lockAll,lockEnabled:()=>!!prefs,settings,exportMenu,restoreMenu,preview,isLocked:()=>locked};
 })();
