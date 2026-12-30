@@ -1683,7 +1683,7 @@
 </div>
 
 <!-- Detail Modal -->
-<div id="dModal" class="overlay" style="display:none;align-items:flex-start;padding-top:60px" onmousedown="if(event.target===this)closeDet()">
+<div id="dModal" class="overlay" style="display:none;align-items:flex-start;padding-top:60px" onmousedown="if(event.target===this&&CRMAccess.canLeaveDetail())closeDet()">
     <div class="modal" style="max-width:600px" onclick="event.stopPropagation()">
         <div id="detContent"></div>
     </div>
@@ -3526,10 +3526,7 @@ function checkFormDates(root){
     for(const input of root.querySelectorAll('.roc-date-wrap input:not([type=hidden]),input.deal-date')){
         if(input.disabled||!input.value.trim()||rocToISO(input.value))continue;
         const label=input.closest('.fg,label')?.querySelector('label,span')?.textContent?.trim().slice(0,12)||'日期';
-        showToast(label+'「'+input.value.slice(0,18)+'」無效，請確認年月日','warn',6500);
-        input.setAttribute('aria-invalid','true');
-        input.addEventListener('input',()=>input.removeAttribute('aria-invalid'),{once:true});
-        input.focus();return false;
+        CRMAccess.invalid(input,label+'「'+input.value.slice(0,18)+'」無效，請確認年月日');return false;
     }
     return true;
 }
@@ -3572,6 +3569,7 @@ var calSelected = null; // ISO string
 function openCal(btn) {
     var wrap = btn.closest('.roc-date-wrap');
     calTarget = wrap.querySelector('input[type="text"]');
+    CRMAccess.calendarOpener(btn);
     var iso = rocToISO(calTarget.value);
     var d;
     if (iso) { d = new Date(iso+'T00:00:00'); calSelected = iso; }
@@ -3603,6 +3601,8 @@ function _calOutsideClose(e) {
 }
 
 function closeCal() {
+    if(window.cancelRenewalPick)window.cancelRenewalPick();
+    CRMAccess.calendarClosed();
     document.getElementById('calPopup').style.display = 'none';
     calTarget = null;
     yearPickerOpen = false;
@@ -3619,7 +3619,11 @@ function calNav(dir) {
 }
 
 function calPick(iso) {
-    if (calTarget) calTarget.value = isoToROC(iso);
+    if (calTarget) {
+        calTarget.value = isoToROC(iso);
+        calTarget.dispatchEvent(new Event('input',{bubbles:true}));
+        calTarget.dispatchEvent(new Event('change',{bubbles:true}));
+    }
     closeCal();
 }
 
@@ -3643,12 +3647,13 @@ function renderCal() {
         var cls = 'cal-day';
         if (iso === todayISO) cls += ' today';
         if (iso === calSelected) cls += ' selected';
-        html += '<div class="' + cls + '" onclick="calPick(\'' + iso + '\')">' + d + '</div>';
+        html += '<button type="button" class="'+cls+'" data-iso="'+iso+'" tabindex="-1" aria-label="'+iso+'" aria-pressed="'+(iso===calSelected)+'" onclick="calPick(this.dataset.iso)">'+d+'</button>';
         totalCells++;
     }
     // 固定 6 行（42 格），避免高度變動
     while (totalCells < 42) { html += '<div class="cal-day empty"></div>'; totalCells++; }
     document.getElementById('calGrid').innerHTML = html;
+    CRMAccess.calendarRendered();
 }
 
 // 年份快選
@@ -3880,6 +3885,7 @@ function closeOverlay(el) {
 function showToast(msg, type, duration) {
     var el = document.getElementById('_toast');
     if (!el) { el = document.createElement('div'); el.id = '_toast'; el.className = 'toast'; document.body.appendChild(el); }
+    window.CRMAccess?.announce(msg,type==='error'||type==='warn');
     el.textContent = msg;
     el.className = 'toast' + (type === 'error' ? ' toast-error' : type === 'warn' ? ' toast-warn' : '');
     void el.offsetWidth; // 強制 reflow
@@ -5005,6 +5011,7 @@ function render() {
 }
 function renderCustomerList(){
     const list = getData();
+    window.CRMAccess?.results(list.length);
     updateActiveFilterBar();
     const grid = document.getElementById('grid');
     if (!list.length) {
@@ -5056,7 +5063,7 @@ function _renderBatch(grid, list) {
     if (oldBtn) oldBtn.remove();
     if (end < list.length) {
         var btn = document.createElement('div');
-        btn.id = '_loadMoreBtn';
+        btn.id = '_loadMoreBtn';btn.tabIndex=0;btn.setAttribute('role','button');
         btn.style.cssText = 'text-align:center;padding:16px;color:var(--muted);font-size:14px;cursor:pointer;font-weight:600';
         btn.textContent = '顯示更多（剩餘 ' + (list.length - end) + ' 筆）';
         btn.onclick = function() { _renderBatch(grid, list); };
@@ -5996,7 +6003,7 @@ function showDet(id, viewAs) {
             <div style="display:flex;align-items:center;width:100%">
                 ${c.created ? `<span style="font-size:12px;color:var(--muted)">建檔${esc(isoToROC((c.created||'').slice(0,10)))}</span>` : ''}
                 <div style="display:flex;align-items:center;gap:6px;flex:1;justify-content:flex-end;margin-right:8px" id="detNavWrap"></div>
-                <button class="det-close" onclick="closeDet()" style="padding:6px 10px;font-size:28px">✕</button>
+                <button class="det-close" aria-label="關閉客戶詳情" onclick="if(CRMAccess.canLeaveDetail())closeDet()" style="padding:6px 10px;font-size:28px">✕</button>
                 </div>
             </div>
             <div style="width:100%;flex:1;display:flex;flex-direction:column;justify-content:center">
@@ -6181,7 +6188,7 @@ function switchBdTab(btn, idx) {
 // Esc closes only the foremost visible dialog, using its existing cancel/close path.
 document.addEventListener('keydown', function(e) {
     if (e.key !== 'Escape' || e.isComposing || e.repeat) return;
-    if (document.querySelector('dialog.transcript-dialog[open], dialog.edit-folder-dialog[open], dialog.purpose-dialog[open], #imageComposer[open]')) return;
+    if (document.querySelector('dialog[open]')) return;
     var layers = Array.from(document.querySelectorAll('.overlay, .fill-overlay, #calPopup')).filter(function(el) {
         var style = getComputedStyle(el);
         return el.getClientRects().length && style.display !== 'none' && style.visibility !== 'hidden';
@@ -6199,34 +6206,7 @@ document.addEventListener('keydown', function(e) {
     if (top.classList.contains('fill-overlay')) closeOverlay(top);
 }, true);
 
-// 鍵盤左右鍵切換
-document.addEventListener('keydown', function(e) {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        var dir = e.key === 'ArrowLeft' ? -1 : 1;
-        // 預覽頁面開啟中
-        if (document.getElementById('dModal').style.display === 'flex' && currentDetId) {
-            e.preventDefault(); navDet(dir); return;
-        }
-        // 編輯頁面開啟中
-        if (document.getElementById('fModal').style.display === 'flex' && editId) {
-            // 避免在輸入框內攔截方向鍵
-            var tag = document.activeElement.tagName;
-            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-            e.preventDefault(); navEdit(dir); return;
-        }
-    }
-    // 編輯客戶頁面：按 Enter 直接儲存（textarea 內仍可換行）
-    if (e.key === 'Enter' && !e.shiftKey
-        && document.getElementById('fModal').style.display === 'flex') {
-        var el = document.activeElement;
-        if (el && el.tagName === 'TEXTAREA') return;
-        // 避免攔截「帶入聯絡人」等下拉選單操作
-        if (el && el.tagName === 'SELECT') return;
-        e.preventDefault();
-        saveClient();
-    }
-});
-
+// Customer shortcuts are scoped to the topmost window in crm-access.js.
 // ── 預覽頁左右切換 ──
 function showDetByView(id, viewAs) {
     var sel = window.getSelection();
@@ -6242,6 +6222,7 @@ var currentDetIdx = -1;
 function navDet(dir) {
     var newIdx = currentDetIdx + dir;
     if (newIdx < 0 || newIdx >= detListCache.length) return;
+    if(!CRMAccess.canLeaveDetail())return;
     currentDetIdx = newIdx;
     var entry = detListCache[newIdx];
     showDet(entry.id, entry._viewAs || '');
@@ -6637,7 +6618,9 @@ function renewSpContract(btn) {
     setTimeout(function(){ document.removeEventListener('pointerdown', _calOutsideClose, true); document.addEventListener('pointerdown', _calOutsideClose, true); }, 0);
 
     var origCalPick = window.calPick;
+    window.cancelRenewalPick=function(){window.calPick=origCalPick;fakeWrap.remove();window.cancelRenewalPick=null;};
     window.calPick = function(iso) {
+        window.cancelRenewalPick=null;
         window.calPick = origCalPick;
         document.body.removeChild(fakeWrap);
         var newEndISO = iso;
@@ -6986,7 +6969,9 @@ function renewContract() {
     popup.style.display = 'block';
 
     var origCalPick = window.calPick;
+    window.cancelRenewalPick=function(){window.calPick=origCalPick;fakeWrap.remove();window.cancelRenewalPick=null;};
     window.calPick = function(iso) {
+        window.cancelRenewalPick=null;
         window.calPick = origCalPick;
         document.body.removeChild(fakeWrap);
 
@@ -11323,10 +11308,10 @@ function saveClient(afterSave) {
     var _basicBank = _gv('f-bank');
     var _basicBankCode = _gv('f-bankCode');
     var _basicBankAccount = _gv('f-bankAccount');
-    if(!name){showToast('請輸入姓名','warn');return;}
+    if(!name){CRMAccess.invalid(document.getElementById('fn'),'請輸入姓名');return;}
     // 電話格式驗證（有填才檢查）
     var _phoneDigits = phone ? normalizePhone(phone) : '';
-    if (phone && !/^\d{8,}$/.test(_phoneDigits)) { showToast('電話格式不正確，請輸入至少 8 碼數字', 'warn'); return; }
+    if (phone && !/^\d{8,}$/.test(_phoneDigits)) { CRMAccess.invalid(document.getElementById('fp'),'電話格式不正確，請輸入至少 8 碼數字'); return; }
     // 電話重複偵測（有填才檢查）
     var _dupClient = _phoneDigits ? DB.find(function(x) {
         if (x._deleted || x.id === editId) return false;
@@ -11343,7 +11328,7 @@ function saveClient(afterSave) {
     var _priceFields = [['f-sPrice','開價'],['f-sFloorPrice','底價']];
     for (var _pi=0; _pi<_priceFields.length; _pi++) {
         var _pv = _gv(_priceFields[_pi][0]);
-        if (_pv && !validatePrice(_pv)) { showToast(_priceFields[_pi][1] + '請輸入數字', 'warn'); return; }
+        if (_pv && !validatePrice(_pv)) { CRMAccess.invalid(document.getElementById(_priceFields[_pi][0]),_priceFields[_pi][1]+'請輸入數字'); return; }
     }
 
     // 格局自動轉換
@@ -14792,7 +14777,7 @@ window.openImageComposer=openImageWhenReady;
 </script>
 <script src="area-editor.js?v=20261118tabs401"></script>
 <script src="sync-notice.js?v=20261005audit210"></script>
-<script src="detail-properties.js?v=20261230schedule2"></script>
+<script src="detail-properties.js?v=20261230access1"></script>
 <script src="edit-layout.js?v=20261118tabs401"></script>
 <script src="performance-filter.js?v=20261128perf5"></script>
 <script src="deal-metrics.js?v=20261230park1"></script>
@@ -14811,7 +14796,7 @@ window.openImageComposer=openImageWhenReady;
 <script src="inventory-market.js?v=20261230speed1"></script>
 <script src="buyer-schedule.js?v=20261230flow1"></script>
 <script src="daily-search-report.js?v=20261220timing"></script>
-<script src="buyer-match.js?v=20261230speed1"></script>
+<script src="buyer-match.js?v=20261230access1"></script>
 <script src="bulk-search.js?v=20261223diag1"></script>
 <script src="seller-layout.js?v=20261118tabs401"></script>
 <script src="template-archive.js?v=20261007drag289"></script>
@@ -14966,5 +14951,6 @@ async function openGreetingMail(){
  update();d.showModal();q('.mailbody').scrollTop=0;
 }
 </script>
+<script src="crm-access.js?v=20261230access1"></script>
 </body>
 </html>

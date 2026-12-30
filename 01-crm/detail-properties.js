@@ -96,6 +96,7 @@
     window.confirmArchive=function(reason){const id=archiveTargetId;originalConfirmArchive(reason);if(id&&currentDetId===id)closeDet();};
     let activityResizeObserver=null, activityFrame=0;
     let activityDraft={id:null,values:{}};
+    document.getElementById('dModal').addEventListener('crm:discard-activity',()=>{activityDraft={id:null,values:{}};});
     function fitActivityLogs(){
         cancelAnimationFrame(activityFrame);
         activityFrame=requestAnimationFrame(()=>{
@@ -133,7 +134,7 @@
             const pager=document.createElement('div');pager.className='det-nav-pager';pager.setAttribute('aria-label','切換客戶');pager.append(...nav.childNodes);nav.append(pager);
             const actions=document.createElement('div');actions.className='det-header-actions';actions.style.cssText='display:flex;gap:5px;margin-right:6px';
             const add=(label,color,handler)=>{const button=document.createElement('button');button.type='button';button.className='btn-ic';const iconPaths=label==='編輯'?'<path d="m16 3 5 5-12 12-6 1 1-6Z"/><path d="m14 5 5 5"/>':label==='刪除'?'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>':'<path d="M3 3h18v5H3zM5 8v13h14V8M9 12h6"/>';button.innerHTML='<svg class="det-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+iconPaths+'</svg><span>'+label+'</span>';button.setAttribute('aria-label',label==='編輯'?'編輯目前資料':label);button.style.cssText='font-size:14px;padding:4px 8px;white-space:nowrap;color:'+color;button.onclick=handler;actions.append(button);};
-            add('編輯','#173756',()=>openEdit(id,viewAs));
+            add('編輯','#173756',()=>{if(CRMAccess.canLeaveDetail())openEdit(id,viewAs);});
             const customer=DB.find(c=>c.id===id);
             if(customer&&getTypes(customer).some(t=>ARCHIVABLE.includes(t)))add(customer.archived?'解除封存':'封存',customer.archived?'#059669':'#D97706',()=>{if(customer.archived){closeDet();unarchiveClient(id);}else archiveClient(id);});
             add('刪除','#DC2626',()=>del(id));nav.prepend(actions);
@@ -179,7 +180,7 @@
             const section=document.createElement('section');section.className='det-quick-section';section.dataset.kind=kind;
             const title=document.createElement('h3');title.textContent=kind==='contact'?'新增聯繫':'預排行程';
             const mount=document.createElement('div');mount.className='det-activity-mount';section.append(title,mount);forms.append(section);
-            const snapshot=()=>{const values={};mount.querySelectorAll('input[data-quick-field],select[data-quick-field]').forEach(el=>values[el.dataset.quickField]=el.value);if(kind==='schedule')values._propertyRef=mount.querySelector('.fill-menu')?._scheduleProperty||null;activityDraft.values[kind]=values;};
+            const snapshot=()=>{const values={};mount.querySelectorAll('input[data-quick-field],select[data-quick-field],textarea[data-quick-field]').forEach(el=>values[el.dataset.quickField]=el.value);if(kind==='schedule')values._propertyRef=mount.querySelector('.fill-menu')?._scheduleProperty||null;activityDraft.values[kind]=values;};
 
             const overlay=kind==='schedule'?window.quickSchedule(id,undefined,undefined,undefined,undefined,undefined,undefined,mount):window.quickContactLog(id,undefined,mount);
             if(!overlay)return;

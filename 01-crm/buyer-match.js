@@ -262,6 +262,7 @@ function switchMatchTab(view){
 }
 const preparedViews=new Map();
 function renderResults(c,d,allRows,preload='',appendContext=null){
+ if(!preload){$('bmCount').setAttribute('role','status');$('bmCount').setAttribute('aria-atomic','true');}
  const output=preload?document.createElement('div'):dialog.querySelector('#bmResults'),counter=preload?document.createElement('span'):dialog.querySelector('#bmCount');
  const cached=c&&matches.get(matchKey(c,demandIndex));if(!cached||cached.signature!==signature(d)){counter.textContent='尚未配對這筆需求';output.innerHTML='<p class="bm-empty">'+(cached?'需求或公開物件已更新，請開啟自動配對，或按「立即搜尋物件」重新搜尋。':'開啟自動配對即可比對現有物件；按「立即搜尋物件」會透過助手重新搜尋原站。')+'</p>';return;}
  const source=$('bmSource').value,view=preload||$('bmView').value,state=BuyerGrouping.reviewState(c),saved=new Set(state.saved||[]),hidden=new Set(state.hidden||[]);const tabKey=JSON.stringify([source,state.hidden,state.separateListings,state.tracking]);
@@ -421,7 +422,7 @@ function setupReview(owner){
   }
   if(pending){
    $('bmTabs').querySelector('[data-view=pending]').title='← 不符合　→ 確認符合　↓ 下一筆　空白鍵 查看原物件';
-   const rows=cards();select(rows.find(c=>c.dataset.id===selected)||rows[0],false);
+   const rows=cards();select(rows.find(c=>c.dataset.id===selected),false);
   }
  }
  owner.refreshReview=()=>{reset();update();};
@@ -464,7 +465,12 @@ function setupReview(owner){
   last={key:key(),id,ids,edits,reject,hidden,message:(reject?'已標記不符合':'已移至符合需求')+' · '+targets.length+' 筆'};
   selected=arr[idx+1]?.dataset.id||'';render();const after=cards();select(after.find(x=>x.dataset.id===selected)||after[Math.min(idx,after.length-1)]);list.focus({preventScroll:true});
  }
- list.tabIndex=-1;
+ list.tabIndex=0;
+ list.setAttribute('aria-label','物件清單，向下鍵選取物件，左右鍵標記不符合或符合');
+ list.addEventListener('focusin',e=>{
+  const card=e.target.closest('.bm-card');
+  if(card&&cards().includes(card)&&$('bmView').value==='pending')select(card,false);
+ });
  list.addEventListener('click',e=>{
   if($('bmView').value!=='pending')return;
   const card=e.target.closest('.bm-card');if(!card)return;
@@ -480,7 +486,10 @@ function setupReview(owner){
   if(e.isComposing||e.altKey||e.shiftKey||e.metaKey||e.target.closest('input,textarea,select,[contenteditable=true]')||!owner.open)return;
   if(e.ctrlKey){if(last&&e.key.toLowerCase()==='z'){e.preventDefault();e.stopPropagation();if(!e.repeat)restore();}return;}
   if($('bmView').value!=='pending'||!['ArrowRight','ArrowLeft','ArrowDown',' '].includes(e.key)||e.key===' '&&e.target.closest('button:not([data-view]),a,summary'))return;
-  const rows=cards(),card=rows.find(c=>c.dataset.id===selected)||rows[0];if(!card)return;
+  if(!list.contains(e.target))return;
+  const rows=cards(),focused=e.target.closest('.bm-card');
+  const card=focused?rows.find(c=>c===focused):e.target===list?rows.find(c=>c.dataset.id===selected):null;
+  if(!card){if(e.key==='ArrowDown'&&rows.length){e.preventDefault();select(rows[0]);list.focus({preventScroll:true});}return;}
   e.preventDefault();e.stopPropagation();if(e.repeat||armed)return;
   if(e.key==='ArrowDown'){select(rows[(rows.indexOf(card)+1)%rows.length]);list.focus({preventScroll:true});}
   else if(e.key===' ')card.querySelector('.bm-title-link')?.click();
