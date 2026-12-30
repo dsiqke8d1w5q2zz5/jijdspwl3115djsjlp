@@ -5281,12 +5281,9 @@ function renderCard(c) {
                 ${_schedHtml}
                 ${(function(){
                     if (!c.contactLog || !c.contactLog.length) return '';
-                    var indexed = c.contactLog.map(function(log,i){ return {log:log,idx:i}; })
-                        .sort(function(a,b){ var d = (b.log.date||'').localeCompare(a.log.date||''); return d !== 0 ? d : (b.log.time||'').localeCompare(a.log.time||''); });
-                    if (!indexed.length) return '';
-                    var show = indexed.slice(0, 3);
+                    var show = sortedContactLogs(c).slice(0,3);
                     return '<div style="margin-bottom:4px;font-size:13px;line-height:1.4;display:flex;gap:6px"><span style="color:var(--muted);flex-shrink:0">紀錄</span><div>' +
-                        show.map(function(item){ return '<div style="color:#374151;cursor:pointer" onclick="event.stopPropagation();quickContactLog(\''+_eid+'\','+item.idx+')"><span style="color:#059669;font-weight:600">'+esc(isoToROC(item.log.date))+'</span> '+escContactMemo(item.log.memo)+'</div>'; }).join('') +
+                        show.map(function(log){ return '<div style="color:#374151;cursor:pointer" data-client-id="'+esc(c.id)+'" data-log-id="'+esc(log.logId)+'" onclick="event.stopPropagation();quickContactLog(this.dataset.clientId,this.dataset.logId)"><span style="color:#059669;font-weight:600">'+esc(isoToROC(log.date))+'</span> '+escContactMemo(log.memo)+'</div>'; }).join('') +
                     '</div></div>';
                 })()}
                 <div class="notes-inline${notesText?'':' empty-note'}" onclick="editNoteInline('${_eid}',this,'${esc(showType)}')" style="display:flex;gap:6px"><span style="color:var(--muted);flex-shrink:0">備註</span><div style="word-break:break-word">${notesText ? esc(notesText) : '<span style="color:#78716C;font-size:10px">點擊新增備註…</span>'}</div></div>
@@ -8417,11 +8414,31 @@ function completeSchedule(clientId, date, time, scheduleId) {
 }
 
 // ── 快速新增聯繫紀錄 ──
-function quickContactLog(clientId, editIdx, inlineMount) {
-    var c = DB.find(function(x){ return x.id === clientId; });
+function sortedContactLogs(c) {
+    return c.contactLog.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.time||'').localeCompare(a.time||''));
+}
+// 每次操作都重新讀取最新客戶。相同日期、內容或畫面順序都不能作為識別碼。
+function resolveContactLog(clientId,logId,version) {
+    const owner=DB.find(c=>c.id===clientId&&!c._deleted);
+    const matches=(owner?.contactLog||[]).filter(r=>r.logId===logId);
+    const row=matches[0];
+    if(!logId||matches.length!==1||row._deleted){
+        showToast('找不到唯一的聯繫紀錄，請重新開啟清單確認','warn',7000);
+        return null;
+    }
+    if(version!==undefined&&_crmCanonical(row)!==version){
+        showToast('聯繫紀錄已變更，操作已停止。請保留輸入並重新開啟核對','warn',8000);
+        return null;
+    }
+    return {owner,row};
+}
+function quickContactLog(clientId, logId, inlineMount, expectedVersion) {
+    var c = DB.find(x=>x.id===clientId&&!x._deleted);
     if (!c) return;
-    var editing = editIdx !== undefined;
-    var old = editing && c.contactLog ? c.contactLog[editIdx] : null;
+    const editing=logId!==undefined;
+    const old=editing?resolveContactLog(clientId,logId,expectedVersion)?.row:null;
+    if(editing&&!old)return;
+    const version=_crmCanonical(old);
     var overlay = document.createElement('div');
     overlay.className = 'fill-overlay';
     var box = document.createElement('div');
@@ -8443,8 +8460,7 @@ function quickContactLog(clientId, editIdx, inlineMount) {
     (inlineMount||document.body).appendChild(overlay);
     if (editing) {
         box.querySelector('[data-quick-field=\"cl-del\"]').onclick = function() {
-            overlay.remove();
-            deleteContactLog(clientId, editIdx);
+            deleteContactLog(clientId,logId,version,overlay);
         };
     }
     box.querySelector('[data-quick-field=\"cl-save\"]').onclick = function() {
@@ -8454,12 +8470,12 @@ function quickContactLog(clientId, editIdx, inlineMount) {
         if (!memo) { showToast('請輸入紀錄內容', 'warn'); return; }
         c=DB.find(x=>x.id===clientId&&!x._deleted);
         if(!c)return showToast('客戶已移除','warn');
-        if(!c.contactLog)c.contactLog=[];
         if (editing) {
-            editIdx=c.contactLog.findIndex(r=>old?.logId&&r.logId===old.logId);
-            if(editIdx<0||_crmCanonical(old)!==_crmCanonical(c.contactLog[editIdx]))return showToast('紀錄已變更，請保留輸入並重新開啟','warn');
-            c.contactLog[editIdx] = { ...old,date:date, memo:memo, time:new Date().toISOString() };
+            const target=resolveContactLog(clientId,logId,version);
+            if(!target)return;
+            Object.assign(target.row,{date,memo,time:new Date().toISOString()});
         } else {
+            if(!c.contactLog)c.contactLog=[];
             c.contactLog.unshift({ date:date, memo:memo, time:new Date().toISOString() });
         }
         c.lastContact = new Date().toISOString();
@@ -8475,8 +8491,8 @@ function quickContactLog(clientId, editIdx, inlineMount) {
 function showContactLog(clientId) {
     var c = DB.find(function(x){ return x.id === clientId; });
     if (!c || !c.contactLog || !c.contactLog.length) return;
-    var sorted = c.contactLog.slice()
-        .sort(function(a,b){ var d = (b.date||'').localeCompare(a.date||''); return d !== 0 ? d : (b.time||'').localeCompare(a.time||''); });
+    var sorted = sortedContactLogs(c);
+    const versions=new Map(sorted.map(row=>[row.logId,_crmCanonical(row)]));
     if (!sorted.length) return;
     var overlay = document.createElement('div');
     overlay.className = 'fill-overlay';
@@ -8484,26 +8500,34 @@ function showContactLog(clientId) {
     box.className = 'fill-menu';
     box.style.padding = '16px'; box.style.minWidth = '320px'; box.style.maxWidth = '420px'; box.style.maxHeight = '80vh'; box.style.overflowY = 'auto';
     box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><span style="font-weight:700;font-size:15px"><i class="ti ti-notebook" style="color:#8B7355"></i> 聯繫紀錄 — '+esc(c.name)+'</span><button onclick="closeOverlay(this.closest(\'.fill-overlay\'))" style="background:none;border:none;font-size:20px;cursor:pointer;color:var(--muted)">✕</button></div>' +
-        sorted.map(function(log, i) {
+        sorted.map(function(log) {
             return '<div style="padding:8px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start">' +
                 '<div><div style="font-weight:600;color:#059669;font-size:13px">'+esc(isoToROC(log.date))+'</div><div style="font-size:14px;color:#374151;margin-top:2px">'+escContactMemo(log.memo)+'</div></div>' +
-                '<div style="display:flex;gap:4px;flex-shrink:0"><button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));quickContactLog(\''+esc(clientId)+'\','+i+')" title="編輯" style="font-size:12px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button><button class="btn-ic" onclick="closeOverlay(this.closest(\'.fill-overlay\'));deleteContactLog(\''+esc(clientId)+'\','+i+')" title="刪除" style="font-size:12px;padding:2px 4px"><i class="ti ti-trash" style="color:#DC2626"></i></button></div></div>';
+                '<div style="display:flex;gap:4px;flex-shrink:0"><button class="btn-ic" data-log-action="edit" data-log-id="'+esc(log.logId)+'" title="編輯" style="font-size:12px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button><button class="btn-ic" data-log-action="delete" data-log-id="'+esc(log.logId)+'" title="刪除" style="font-size:12px;padding:2px 4px"><i class="ti ti-trash" style="color:#DC2626"></i></button></div></div>';
         }).join('') +
         '<div style="margin-top:12px"><button onclick="closeOverlay(this.closest(\'.fill-overlay\'));quickContactLog(\''+esc(clientId)+'\')" style="width:100%;padding:10px;border:none;border-radius:8px;background:#059669;color:white;font-size:14px;font-weight:700;cursor:pointer">＋ 新增紀錄</button></div>';
+    box.querySelectorAll('[data-log-action]').forEach(button=>{
+        const id=button.dataset.logId;
+        const version=versions.get(id);
+        button.onclick=()=>{
+            if(button.dataset.logAction==='delete')deleteContactLog(clientId,id,version,overlay);
+            else if(quickContactLog(clientId,id,undefined,version))overlay.remove();
+        };
+    });
     overlay.appendChild(box);
     document.body.appendChild(overlay);
     overlay.onclick = function(e){ if(e.target===overlay) overlay.remove(); };
 }
 
-function deleteContactLog(clientId, idx) {
-    const target=DB.find(x=>x.id===clientId)?.contactLog?.[idx];
+function deleteContactLog(clientId,logId,version,overlay) {
+    if(!resolveContactLog(clientId,logId,version))return;
     confirmAction('確定刪除此聯繫紀錄？', function() {
-        var c = DB.find(function(x){ return x.id === clientId; });
-        if (!c || !c.contactLog) return;
-        idx=c.contactLog.findIndex(r=>target?.logId&&r.logId===target.logId);
-        if(idx<0||_crmCanonical(target)!==_crmCanonical(c.contactLog[idx]))return showToast('紀錄已變更，請重新確認','warn');
-        c.contactLog.splice(idx, 1);
+        const target=resolveContactLog(clientId,logId,version);
+        if(!target)return;
+        const rows=target.owner.contactLog;
+        rows.splice(rows.indexOf(target.row),1);
         if(!commitCustomerAction(true))return false;
+        overlay?.remove();
         render();
     });
 }
