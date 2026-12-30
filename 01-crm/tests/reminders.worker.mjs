@@ -11,10 +11,14 @@ assert.equal(reminderDate('2026-12-30'),'115/12/30（三）');
 assert.equal(reminderDate('2027-01-01'),'116/01/01（五）');
 assert.equal(reminderDate('2024-02-29'),'113/02/29（四）');
 assert.equal(reminderDate('115/12/30'),'115/12/30');
-assert.equal(reminderText({date:'2026-12-30',time:'09:30',title:'測試客戶',property:'',memo:'續約'}),
- '🔔寶貝~提醒你有行程喔❤️\n\n📅 115/12/30（三）09:30\n👤 測試客戶\n📝 續約');
-assert.equal(reminderText({date:'2027-01-03',time:'',title:' ',property:'測試社區',memo:''}),
- '🔔寶貝~提醒你有行程喔❤️\n\n📅 116/01/03（日） 全天\n🏠 測試社區');
+assert.equal(reminderText({date:'2026-12-30',time:'09:30',title:'測試客戶',property:'',memo:'續約'},Date.parse('2026-12-30T08:30:00+08:00')),
+ '🔔寶貝早安~提醒你有行程喔❤️\n\n📅 115/12/30（三）09:30\n👤 測試客戶\n📝 續約');
+assert.equal(reminderText({date:'2027-01-03',time:'',title:' ',property:'測試社區',memo:''},Date.parse('2027-01-02T19:00:00+08:00')),
+ '🔔寶貝晚安~提醒你有行程喔❤️\n\n📅 116/01/03（日） 全天\n🏠 測試社區');
+for(const [time,greeting] of [['00:00','晚安'],['04:59','晚安'],['05:00','早安'],['11:59','早安'],['12:00','午安'],['17:59','午安'],['18:00','晚安'],['23:59','晚安']]){
+ const text=reminderText({date:'2027-01-01',time:'19:00'},Date.parse('2026-12-31T'+time+':00+08:00'));
+ assert.equal(text.split('\n')[0],'🔔寶貝'+greeting+'~提醒你有行程喔❤️');
+}
 const now=Date.parse('2026-10-10T01:00:00Z');
 const item={id:'["c","s"]',due:now,start:now+1800000,enabledAt:now-86400000,title:'測試客戶',memo:'長備註'.repeat(2500),property:'新北市板橋區長地址123456789號',date:'2026-10-10',time:'09:30'};
 const client=(revision,items=[item])=>[{id:'c',revision,items}];
@@ -22,7 +26,7 @@ const rev=n=>`2026-10-09T00:00:0${n}.000Z`;
 await syncClients(env,client(rev(1)));await syncClients(env,client(rev(2),[]));await syncClients(env,client(rev(1)));
 assert.equal(db.prepare('SELECT count(*) AS n FROM reminders').get().n,0,'stale snapshot cannot resurrect cancelled reminders');
 await syncClients(env,client(rev(3)));let calls=0,keys=[];
-const sender=async(url,req)=>{calls++;keys.push(req.headers['X-Line-Retry-Key']);const data=JSON.parse(req.body);assert.equal(data.messages[0].text.split('\n')[2],'📅 115/10/10（六）09:30');assert(data.messages.length>=2);assert(data.messages.every(m=>m.text.length<=5000));assert.equal(data.to,env.LINE_USER_ID);return new Response('',{status:200});};
+const sender=async(url,req)=>{calls++;keys.push(req.headers['X-Line-Retry-Key']);const data=JSON.parse(req.body);assert.ok(data.messages[0].text.startsWith('🔔寶貝早安~'));assert.equal(data.messages[0].text.split('\n')[2],'📅 115/10/10（六）09:30');assert(data.messages.length>=2);assert(data.messages.every(m=>m.text.length<=5000));assert.equal(data.to,env.LINE_USER_ID);return new Response('',{status:200});};
 await Promise.all([sendDue(env,now,sender),sendDue(env,now,sender)]);assert.equal(calls,1,'lease prevents concurrent cron duplicate');
 await syncClients(env,client(rev(4)));await sendDue(env,now+60000,sender);assert.equal(calls,1,'same due is not sent again after sync');
 item.due+=120000;item.start+=120000;await syncClients(env,client(rev(5)));
