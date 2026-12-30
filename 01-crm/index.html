@@ -1237,7 +1237,7 @@
                 <span id="editNavInfo" style="font-size:12px;color:var(--muted);white-space:nowrap"></span>
                 <button class="btn-ic" onclick="navEdit(1)" title="下一筆" id="btnNextEdit" style="font-size:16px;padding:4px 10px"><i class="ti ti-chevron-right"></i></button>
             </div>
-            <button class="btn-x" onclick="closeForm(true)" style="margin-left:8px">✕</button>
+            <button class="btn-x" onclick="closeForm()" style="margin-left:8px">✕</button>
         </div>
         <div class="modal-body">
             <input type="hidden" id="eid">
@@ -1648,7 +1648,7 @@
             </div>
         </div>
         <div class="modal-foot">
-            <button class="btn btn-cancel" onclick="closeForm(true)">取消</button>
+            <button class="btn btn-cancel" onclick="closeForm()">取消</button>
             <button class="btn btn-save" onclick="saveClient()">儲存</button>
         </div>
     </div>
@@ -3093,7 +3093,7 @@ function mergePropertyFolders(target,source) {
         }
     }
 }
-var crmReadSequence=0, crmLastAppliedRead=0;
+var crmReadSequence=0, crmLastAppliedRead=0, customerReads=0;
 function mergeReportEvents(local=[],remote=[]){
     const map=new Map();
     for(const item of [...(local||[]),...(remote||[])]){
@@ -3106,6 +3106,12 @@ function mergeReportEvents(local=[],remote=[]){
             if(a[field]||b[field])row[field]={...a[field],...b[field]};
         }
         if(row.matchEvents){
+            if(a.matchDemandEvents||b.matchDemandEvents){
+                row.matchDemandEvents={...a.matchDemandEvents,...b.matchDemandEvents};
+                for(const id of Object.keys(row.matchDemandEvents)){
+                    row.matchDemandEvents[id]=[...new Set([...(a.matchDemandEvents?.[id]||[]),...(b.matchDemandEvents?.[id]||[])])].sort();
+                }
+            }
             const refs=new Map();
             for(const src of [a,b])for(const r of [...(src.matchDemandRefs||[]),src.propertyRef]){
                 if(r)refs.set(r.propertyKey||r.fingerprint||_crmCanonical(r),r);
@@ -3123,13 +3129,18 @@ function mergeReportEvents(local=[],remote=[]){
 }
 function autoFetchCloud(force, onDone) {
     const readId=++crmReadSequence;
+    customerReads++;
+    if(!DB.some(c=>!c._system)&&document.querySelector('#grid .empty'))render();
     var _doneCalled = false;
     function _fetchFailed(reason) {
         CRMErrors.record('雲端讀取',reason||'連線失敗');
         if (typeof onDone !== 'function') { var status=document.getElementById('cloudStatus');if(status)status.textContent='無法取得雲端資料，稍後自動重試'; }
         _fireDone(false);
     }
-    function _fireDone(ok) { if (_doneCalled) return; _doneCalled = true; if (typeof onDone === 'function') { try { onDone(ok === true); } catch(e){} } }
+    function _fireDone(ok) { if (_doneCalled) return; _doneCalled = true;
+        customerReads=Math.max(0,customerReads-1);
+        if(!customerReads&&document.querySelector('#grid [data-reading]'))render();
+        if (typeof onDone === 'function') { try { onDone(ok === true); } catch(e){} } }
     // 本機有未上傳的變更時，跳過拉雲端，避免舊資料覆蓋新存的（force=true 強制拉）
     if (!force && Date.now() < _localDirtyUntil) { _fireDone(); return; }
     var metadataReadEpoch = {};
@@ -4949,7 +4960,14 @@ function render() {
     updateActiveFilterBar();
     const grid = document.getElementById('grid');
     if (!list.length) {
-        grid.innerHTML = `<div class="empty"><div class="empty-icon"><i class="ti ti-file-text" style="color:#8B7355;font-size:36px"></i></div><div class="empty-title">尚無客戶資料</div><div>點右上角「＋ 新增客戶」開始建立</div></div>`;
+        const query=document.getElementById('searchInput').value.trim();
+        const exists=DB.some(c=>c.id&&!c._deleted&&!c._system);
+        const filtered=showThisMonthMode||(curFilter==='經營買方'&&(bfGrade||bfRooms.length||bfCity||buyerMoreTags().length))||(curFilter==='庫存屋主'&&bfSGrade);
+        if(!exists&&customerReads){grid.innerHTML='<div class="empty" data-reading role="status">客戶資料載入中…</div>';_alignSidebarToContent();return;}
+        const title=query?'找不到符合「'+esc(query)+'」的客戶':!exists?'尚無客戶資料':filtered?'沒有符合目前篩選條件的客戶':'目前此分類沒有客戶';
+        grid.innerHTML='<div class="empty" style="overflow-wrap:anywhere"><div class="empty-title">'+title+'</div>'+
+            (query?'<button class="btn" onclick="clearSearch()">清除搜尋</button> ':'')+
+            (filtered?'<button class="btn" onclick="showThisMonthMode=false;clearBfCity();clearAllFilters()">重設篩選</button>':exists?'':'<button class="btn" onclick="openAdd()">新增第一位客戶</button>')+'</div>';
         _alignSidebarToContent(); return;
     }
     // 預計算同房東關聯數量（避免 renderCard 內 O(n²) 重複掃描）
@@ -8410,7 +8428,8 @@ function quickSchedule(clientId, prefillDate, prefillTime, prefillMemo, prefillT
         render();
     };
     box.addEventListener('keydown', function(e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && !e.repeat && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); box.querySelector('[data-quick-field=\"qs-save\"]').click(); } });
-    if (!inlineMount && !window.matchMedia('(max-width:768px)').matches) box.querySelector('[data-quick-field=\"qs-memo\"]').focus();
+    guardEntrySave(box.querySelector('[data-quick-field="qs-save"]'),box,'qs');
+    if (!inlineMount && !window.matchMedia('(max-width:768px)').matches) box.querySelector('[data-quick-field="qs-memo"]').focus();
     return overlay;
 }
 
@@ -8830,6 +8849,33 @@ function _getAllTodos() {
 }
 
 // 新增/編輯待辦彈窗
+function guardEntrySave(button,box,prefix){
+    const submit=button.onclick;
+    let busy=false;
+    button.onclick=function(){
+        if(busy||!box.isConnected)return;
+        const input=box.querySelector('#'+prefix+'-client-search'),id=box.querySelector('#'+prefix+'-client-id');
+        if(input&&input.value.trim()&&!id?.value){
+            const popup=document.createElement('dialog');
+            popup.style.cssText='width:min(360px,92vw);padding:20px;border:1px solid #bacadd;border-radius:14px;color:#183754';
+            popup.innerHTML='<p style="overflow-wrap:anywhere"></p><form method="dialog" style="display:flex;flex-wrap:wrap;gap:8px"><button value="select" class="btn">選取客戶</button><button class="btn" value="personal">仍存為個人</button></form>';
+            popup.querySelector('p').textContent='尚未選取「'+input.value.trim()+'」對應的客戶，要把這筆'+(prefix==='td'?'待辦':'行程')+'存為個人項目嗎？';
+            busy=true;
+            popup.onclose=()=>{
+                busy=false;popup.remove();
+                if(!box.isConnected)return;
+                if(popup.returnValue==='personal'){
+                    input.value='';input.dispatchEvent(new Event('input'));button.click();
+                }else{input.focus();input.dispatchEvent(new Event('input'));}
+            };
+            document.body.append(popup);popup.showModal();return;
+        }
+        const label=button.textContent;
+        busy=button.disabled=true;button.textContent='儲存中…';
+        try{return submit.call(button);}
+        finally{if(box.isConnected){busy=button.disabled=false;button.textContent=label;}}
+    };
+}
 function addTodo(prefill) {
     var pre = prefill || {};
     const source=pre.editing?resolveActiveTodo(pre.editing,pre.ownerId):null;
@@ -8975,7 +9021,8 @@ function addTodo(prefill) {
         overlay.remove();
         render();
     };
-    box.addEventListener('keydown', function(e) { if (e.key === 'Enter' && e.target.id !== 'td-client-search') { e.preventDefault(); box.querySelector('#td-save').click(); } });
+    guardEntrySave(box.querySelector('#td-save'),box,'td');
+    box.addEventListener('keydown', function(e) { if (e.key === 'Enter' && !e.isComposing && e.keyCode!==229 && !e.shiftKey && !e.repeat && /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.id !== 'td-client-search') { e.preventDefault(); box.querySelector('#td-save').click(); } });
     if (!window.matchMedia('(max-width:768px)').matches) box.querySelector('#td-memo').focus();
 }
 
@@ -9334,7 +9381,7 @@ function addPersonalSchedule(editId) {
             var clientId = document.getElementById('ps-client-id').value;
             if (clientId) {
                 // 關聯到客戶：存到 client.schedules
-                var c = DB.find(function(x){ return x.id === clientId; });
+                var c = DB.find(function(x){ return x.id === clientId&&!x._deleted&&!x.archived; });
                 if (!c) { showToast('客戶不存在', 'error'); return; }
                 if (!c.schedules) c.schedules = [];
                 _psObj.propertyRef = readScheduleProperty(propertyHost);
@@ -9352,6 +9399,7 @@ function addPersonalSchedule(editId) {
         overlay.remove();
         render();
     };
+    guardEntrySave(box.querySelector('#ps-save'),box,'ps');
     box.addEventListener('keydown', function(e) {
         if (e.key === 'Enter' && e.target.id !== 'ps-client-search' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && !e.repeat && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) {
             e.preventDefault();
@@ -10779,6 +10827,7 @@ function openAdd() {
     editListCache = [];
     document.getElementById('editClientName').textContent = '';
     document.getElementById('fModal').style.display='flex';
+    clientFormStart=clientFormState();
     document.querySelector('#fModal .modal').scrollTop = 0;
   } catch(e) { console.error('新增錯誤:', e); showToast('新增發生錯誤，請重試', 'error', 4000); }
 }
@@ -11090,17 +11139,44 @@ function openEdit(id, viewAs) {
     // 六大功能架構：不再需要 switchRentalTab
 
     document.getElementById('fModal').style.display='flex';
+    clientFormStart=clientFormState();
     document.querySelector('#fModal .modal').scrollTop = 0;
     updateEditNav();
   } catch(e) { console.error('編輯錯誤:', e); showToast('編輯發生錯誤，請重試', 'error', 4000); }
 }
 
-function closeForm(skipConfirm){
+var clientFormStart;
+function clientFormState(){
+    const root=document.getElementById('fModal');
+    const fields=[...root.querySelectorAll('input,textarea,select')].filter(e=>!['button','submit','reset','search'].includes(e.type)&&!e.closest('.fill-menu')).map(e=>[
+        e.id||e.dataset.f||e.name||e.type,
+        e.type==='checkbox'||e.type==='radio'?e.checked:e.multiple?[...e.selectedOptions].map(o=>o.value):e.value
+    ]);
+    const toggles=[...root.querySelectorAll('.grade-btn.on,.cond-btn.on,.chip.on,.tag-btn.on')].map(e=>e.textContent);
+    const links=[...root.querySelectorAll('.deal-box,.person-block')].map(e=>[e._dealDriveUrl,e._propertyKey,e._purposeHistory]);
+    return JSON.stringify([selectedTypes,rTenantTypes,rLandlordTypes,fields,toggles,links,_roleFormCache]);
+}
+function leaveClientForm(discard,afterSave){
+    if(clientFormStart===clientFormState()){discard();return;}
+    if(document.getElementById('leaveClientForm'))return;
+    const popup=document.createElement('dialog');
+    popup.id='leaveClientForm';popup.setAttribute('aria-labelledby','leaveClientTitle');
+    popup.style.cssText='width:min(440px,94vw);box-sizing:border-box;padding:20px;color:#183754;border-radius:12px;border:1px solid #bacadd';
+    popup.innerHTML='<h3 id="leaveClientTitle">有尚未儲存的變更</h3><p>要先儲存這位客戶的資料嗎？</p><form method="dialog" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end"><button value="edit" autofocus>繼續編輯</button><button value="discard">放棄變更</button><button value="save">'+(afterSave?'儲存並切換':'儲存並關閉')+'</button></form>';
+    popup.querySelectorAll('button').forEach(el=>el.style.cssText='padding:9px 12px;border:1px solid #b7c7db;border-radius:8px;font:inherit;cursor:pointer;min-height:42px;background:'+(el.value==='save'?'#183754;color:white':'white;color:'+(el.value==='discard'?'#a52b19':'#183754')));
+    popup.onclose=()=>{
+        popup.remove();
+        if(popup.returnValue==='discard')discard();
+        if(popup.returnValue==='save')saveClient(afterSave);
+    };
+    document.body.append(popup);popup.showModal();
+}
+function closeForm(skipConfirm,afterSave){
     function _hide() {
         try { var a = document.activeElement; if (a && a.blur && a !== document.body) a.blur(); } catch(e) {}
-        setTimeout(function(){ document.getElementById('fModal').style.display='none'; window.dispatchEvent(new Event('crm:formclosed')); }, 50);
+        setTimeout(function(){ document.getElementById('fModal').style.display='none'; window.dispatchEvent(new Event('crm:formclosed')); if(typeof afterSave==='function')afterSave(); }, 50);
     }
-    if(!skipConfirm){ confirmAction('確定關閉？未儲存的資料將會遺失', _hide); return; }
+    if(skipConfirm!==true){leaveClientForm(_hide);return;}
     _hide();
 }
 
@@ -11118,7 +11194,8 @@ function navEdit(dir) {
     if (hasType(nc, '租案管理') && curFilter !== '租案管理' && curFilter !== '租案_房東' && curFilter !== '租案_租客') {
         viewAs = 'landlord';
     }
-    openEdit(nc.id, viewAs);
+    const next=()=>openEdit(nc.id,viewAs);
+    leaveClientForm(next,next);
 }
 function updateEditNav() {
     var nav = document.getElementById('editNavGroup');
@@ -11146,7 +11223,7 @@ function updateEditNav() {
     document.getElementById('editNavInfo').textContent = (idx+1) + ' / ' + editListCache.length;
 }
 
-function saveClient() {
+function saveClient(afterSave) {
     if(!checkFormDates(document.getElementById('fModal')))return;
     if(editId&&clientEditSnapshot?.id===editId){
         const latest=DB.find(x=>x.id===editId&&!x._deleted);
@@ -11514,7 +11591,7 @@ function saveClient() {
         showToast('儲存失敗，資料尚未寫入。表單已保留，請排除儲存問題後重試。', 'error', 6000);
         return;
     }
-    closeForm(true); render();
+    closeForm(true,afterSave); render();
     showToast('已儲存「' + name + '」');
     } // end _continueSave
     if (_needDupConfirm) {
@@ -12475,7 +12552,7 @@ function reviewCsv(customers,performanceRows,skip,issues){
         dialog.id='csvReview';
         dialog.setAttribute('aria-labelledby','csvReviewTitle');
         dialog.style.cssText='width:min(620px,94vw);max-height:88dvh;box-sizing:border-box;padding:18px;border:1px solid #b9cada;border-radius:14px;color:#183754;overflow-wrap:anywhere';
-        dialog.innerHTML='<h2 id="csvReviewTitle" style="font-size:19px;margin:0">CSV 匯入預覽</h2><p></p><div style="max-height:40dvh;overflow:auto;white-space:pre-wrap;line-height:1.55" tabindex="0" aria-label="待匯入清單"></div><p style="font-size:14px;line-height:1.5">只新增資料，不覆蓋同名同電話的客戶。業績會逐筆新增，請勿重複匯入。CSV 只含摘要，無法還原完整需求、行程、聯絡歷程與附件。</p><form method="dialog" style="display:flex;gap:10px;justify-content:flex-end"><button value="cancel" autofocus>取消</button><button value="ok">確認匯入</button></form>';
+        dialog.innerHTML='<h2 id="csvReviewTitle" style="font-size:19px;margin:0">CSV 匯入預覽</h2><p></p><div style="max-height:40dvh;overflow:auto;white-space:pre-wrap;line-height:1.55" tabindex="0" aria-label="待匯入清單"></div><p style="font-size:14px;line-height:1.5">只新增資料，不覆蓋同名同電話的客戶。疑似重複的業績預設不匯入，確認是不同案件後可勾選。CSV 只含摘要，無法還原完整需求、行程、聯絡歷程與附件。</p><form method="dialog" style="display:flex;gap:10px;justify-content:flex-end"><button value="cancel" autofocus>取消</button><button value="ok">確認匯入</button></form>';
         dialog.querySelector('p').style.margin='10px 0';
         dialog.querySelector('form').style.marginTop='12px';
         dialog.querySelector('p').textContent='新增客戶 '+customers.length+' 筆、業績 '+performanceRows.length+' 筆，略過重複 '+skip+' 筆、異常 '+issues.length+' 筆';
@@ -12497,12 +12574,33 @@ function reviewCsv(customers,performanceRows,skip,issues){
             detail.textContent=[c.types.join('、'),c.email,c.roomTypes,c.floor,c.bOther,c.cAddrs?.map(a=>a.addr).join('、'),c.deals?.map(d=>d.addr).join('、'),c.notes].filter(Boolean).join('\n');
             info.append(detail);list.append(info);
         });
-        performanceRows.forEach(r=>line(['業績',r.date,r.client,r.fee].join(' · ')));
+        const key=r=>JSON.stringify([r.date,String(r.client||'').trim(),r.caseType||'買賣案',r.category||'',Number(String(r.fee||0).replace(/[,，]/g,''))]);
+        const seen=new Set(_perfRecords.map(key)),entries=[];
+        for(const row of performanceRows){
+            const dup=seen.has(key(row));seen.add(key(row));
+            const label=document.createElement('label'),check=document.createElement('input');
+            label.style.cssText='display:block;border-top:1px solid #ddd;padding:10px 0;cursor:pointer';
+            if(dup)label.style.color='#92400e';
+            check.type='checkbox';check.checked=!dup;
+            label.append(check,' '+[dup?'疑似重複':'新增業績',row.date,row.client,row.caseType,row.category,row.fee,row.memo].filter(Boolean).join(' · '));
+            list.append(label);entries.push({row,check,dup});
+        }
         for(const button of dialog.querySelectorAll('button'))button.style.cssText='min-height:42px;padding:8px 16px;border-radius:8px;border:1px solid #bacadd;background:white;color:#183754;font:inherit;cursor:pointer';
         const ok=dialog.querySelector('[value=ok]');
-        ok.disabled=!customers.length&&!performanceRows.length;
-        ok.style.background=ok.disabled?'#65798b':'#173955';ok.style.color='white';
-        dialog.onclose=()=>{dialog.remove();resolve(dialog.returnValue==='ok');};
+        const refresh=()=>{
+            const count=entries.filter(x=>x.check.checked).length;
+            ok.disabled=!customers.length&&!count;
+            ok.style.background=ok.disabled?'#65798b':'#173955';ok.style.color='white';
+            dialog.querySelector('p').textContent='新增客戶 '+customers.length+' 筆、勾選業績 '+count+' 筆（疑似重複 '+entries.filter(x=>x.dup).length+' 筆），略過重複客戶 '+skip+' 筆、異常 '+issues.length+' 筆';
+        };
+        list.onchange=refresh;refresh();
+        dialog.onclose=()=>{
+            dialog.remove();
+            if(dialog.returnValue!=='ok'||ok.disabled)return resolve(false);
+            performanceRows.length=0;
+            for(const {row,check} of entries)if(check.checked)performanceRows.push(row);
+            resolve(true);
+        };
         document.body.append(dialog);dialog.showModal();
     });
 }
@@ -12623,7 +12721,10 @@ function importCSV(file) {
 
         }
         if(nameIdx<0||phoneIdx<0)issues.push('客戶欄位須含「姓名」及「電話」');
+        const beforePerf=JSON.stringify(_perfRecords);
         if(!await reviewCsv(customers,performanceRows,skip,issues))return;
+        perfCount=performanceRows.length;
+        if(perfCount&&beforePerf!==JSON.stringify(_perfRecords))return showToast('預覽期間業績已更新，請重新核對','warn');
         const current=new Set(DB.map(keyOf));
         if(customers.some(c=>current.has(keyOf(c))))return showToast('預覽期間客戶已更新，請重新匯入核對','warn');
         if(count){
@@ -12737,38 +12838,67 @@ function importVCF(input) {
         document.getElementById('vcfModal').style.display = 'flex';
         input.value = '';
     };
+    reader.onerror=reader.onabort=()=>{input.value='';showToast('無法讀取通訊錄，請重新選取檔案','warn');};
     reader.readAsText(input.files[0], 'utf-8');
 }
 
-function renderVcfList() {
-    var existingPhones = DB.map(function(c){ return (c.phone||'').replace(/[\s\-()]/g,''); });
-    var html = '';
-    vcfContacts.forEach(function(c, i) {
-        var dup = existingPhones.includes(c.phone.replace(/[\s\-()]/g,''));
-        html += '<tr style="border-bottom:1px solid #F1F5F9'+(dup?';background:#FEF3C7':'')+'">' +
-            '<td style="padding:6px 8px"><input type="checkbox" class="vcf-chk" data-idx="'+i+'" '+(dup?'':'checked')+'></td>' +
-            '<td style="padding:6px 8px">'+esc(c.name)+'</td>' +
-            '<td style="padding:6px 8px">'+esc(c.phones.join(', '))+(dup?' <span style="color:#D97706;font-size:11px">已存在</span>':'')+'</td>' +
-            '<td style="padding:6px 8px">'+esc(c.email)+'</td></tr>';
-    });
-    document.getElementById('vcfList').innerHTML = html;
+function vcfNumber(v){
+    return String(v||'').replace(/\D/g,'').replace(/^(?:00)?8860?/,'0');
+}
+function vcfExisting(){
+    const seen=new Set();
+    for(const c of DB){
+        if(c._deleted||c._system)continue;
+        for(const p of [c,...['contacts','cContacts','bPersons','sPersons','llPersons','ttPersons','dPersons'].flatMap(k=>Array.isArray(c[k])?c[k]:[])]){
+            for(const k of ['phone','bPhone','sPhone','dPhone','llPhone','ttPhone','cPhone']){
+                const v=vcfNumber(p?.[k]);if(v)seen.add(v);
+            }
+        }
+    }
+    return seen;
+}
+function renderVcfList(){
+    const seen=vcfExisting(),skip=document.getElementById('vcfSkipDup'),list=document.getElementById('vcfList');
+    skip.checked=true;
+    list.innerHTML=vcfContacts.map((c,i)=>{
+        const numbers=c.phones.map(vcfNumber).filter(Boolean);
+        const dup=numbers.some(n=>seen.has(n));
+        if(!dup)numbers.forEach(n=>seen.add(n));
+        return '<tr><td><input type="checkbox" class="vcf-chk" aria-label="選取 '+esc(c.name)+'" data-idx="'+i+'" '+(dup?'data-dup disabled':'checked')+'></td><td>'+esc(c.name)+'</td><td>'+esc(c.phones.join('、'))+(dup?' <strong style="color:#92400e">電話重複</strong>':'')+'</td><td>'+esc(c.email)+'</td></tr>';
+    }).join('');
+    list.querySelectorAll('td').forEach(td=>td.style.cssText='padding:7px;overflow-wrap:anywhere;border-bottom:1px solid #ddd');
+    list.onchange=updateVcfCount;
+    skip.onchange=()=>{
+        list.querySelectorAll('[data-dup]').forEach(el=>{el.disabled=skip.checked;if(skip.checked)el.checked=false;});
+        updateVcfCount();
+    };
     updateVcfCount();
 }
-
-function toggleVcfAll(chk) {
-    document.querySelectorAll('.vcf-chk').forEach(function(c){ c.checked = chk.checked; });
+function toggleVcfAll(chk){
+    document.querySelectorAll('.vcf-chk:not(:disabled)').forEach(el=>el.checked=chk.checked);
     updateVcfCount();
 }
-
-function updateVcfCount() {
-    var checked = document.querySelectorAll('.vcf-chk:checked').length;
-    document.getElementById('vcfCount').textContent = '已選取 ' + checked + ' / ' + vcfContacts.length + ' 筆';
+function updateVcfCount(){
+    const available=document.querySelectorAll('.vcf-chk:not(:disabled)').length;
+    const checked=document.querySelectorAll('.vcf-chk:checked:not(:disabled)').length;
+    const all=document.getElementById('vcfAll');
+    all.checked=available>0&&checked===available;
+    all.indeterminate=checked>0&&checked<available;
+    all.disabled=!available;
+    document.getElementById('vcfCount').textContent='已選取 '+checked+' / '+vcfContacts.length+' 筆，電話重複 '+document.querySelectorAll('.vcf-chk[data-dup]').length+' 筆';
 }
-
 function confirmVcfImport() {
     var type = document.getElementById('vcfType').value;
     var count = 0;
-    document.querySelectorAll('.vcf-chk:checked').forEach(function(chk) {
+    const seen=vcfExisting(),skip=document.getElementById('vcfSkipDup').checked;
+    const selected=[...document.querySelectorAll('.vcf-chk:checked:not(:disabled)')];
+    if(!selected.length)return showToast('請先勾選聯絡人','warn');
+    if(skip)for(const el of selected){
+        const numbers=vcfContacts[el.dataset.idx].phones.map(vcfNumber).filter(Boolean);
+        if(numbers.some(n=>seen.has(n))){renderVcfList();return showToast('名單已更新，請重新核對重複電話','warn');}
+        numbers.forEach(n=>seen.add(n));
+    }
+    selected.forEach(function(chk) {
         var c = vcfContacts[parseInt(chk.getAttribute('data-idx'))];
         if (!c) return;
         DB.unshift({
@@ -14607,14 +14737,14 @@ function deleteMktTemplate(idx) {
 <script src="inventory-market-engine.js?v=20261220history"></script>
 <script src="inventory-feed-scope.js?v=20261203scope1"></script>
 <script src="inventory-market.js?v=20261229report1"></script>
-<script src="buyer-schedule.js?v=20261222insights1"></script>
+<script src="buyer-schedule.js?v=20261230flow1"></script>
 <script src="daily-search-report.js?v=20261220timing"></script>
-<script src="buyer-match.js?v=20261223diag1"></script>
+<script src="buyer-match.js?v=20261230flow1"></script>
 <script src="bulk-search.js?v=20261223diag1"></script>
 <script src="seller-layout.js?v=20261118tabs401"></script>
 <script src="template-archive.js?v=20261007drag289"></script>
 <link rel="stylesheet" href="template-archive.css?v=20261007drag289">
-<script src="daily-search-notice.js?v=20261229report1"></script>
+<script src="daily-search-notice.js?v=20261230flow1"></script>
 <link rel="stylesheet" href="daily-search-notice.css?v=20261229report1">
 <link rel="stylesheet" href="buyer-helper-update.css?v=20261118tabs401">
 <script src="buyer-helper-update.js?v=20261221guard"></script>

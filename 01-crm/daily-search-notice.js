@@ -126,20 +126,79 @@ function openChange(view,row,eventKind){
 }
 function addSchedule(view,button){
  const c=DB.find(c=>String(c.id)===button.dataset.scheduleClient&&!c._deleted&&!c.archived),key=button.dataset.scheduleRecord;
- if(!c)return;
+ if(!c){view.querySelector('[data-message]').textContent='客戶已變更，請重新開啟報告';return;}
  if((c.schedules||[]).some(x=>!x._deleted&&x.sourceReportKey===key)){button.disabled=true;button.textContent='已加入';return;}
- const record=[...(c.schedules||[]),...(c.searchReportEvents||[])].find(x=>x.id===key),inventory=key.startsWith('inventory-watch:');
+ const lookup=customer=>[...(customer.searchReportEvents||[]),...(customer.schedules||[])].find(x=>x.id===key&&!x._deleted);
+ const record=lookup(c),inventory=key.startsWith('inventory-watch:');
+ if(!record){view.querySelector('[data-message]').textContent='報告已更新，請重新開啟';return;}
+ const refs=record.matchDemandRefs?.length?record.matchDemandRefs:record.propertyRef?[record.propertyRef]:[];
+ const refKey=r=>r.propertyKey||r.fingerprint;
+ const signature=owner=>{
+  const row=lookup(owner);
+  return _crmCanonical([row?.matchEvents,row?.marketEvents,row?.matchDemandEvents,row?.matchDemandRefs,row?.propertyRef?.propertyKey,owner.bDemands?.map(d=>d.propertyKey),owner.sProperties?.map(d=>d.propertyKey)]);
+ };
+ const original=signature(c);
  const popup=document.createElement('dialog');popup.className='daily-schedule-dialog';popup.setAttribute('aria-labelledby','dailyScheduleTitle');
  const date=new Date(),today=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
  const memo=[...button.parentElement.querySelectorAll('.daily-change-badge')].map(x=>x.textContent).join('、');
- popup.innerHTML='<form><h2 id="dailyScheduleTitle">加入行程</h2><p>'+esc(c.sName||c.name)+' · '+esc(record?.propertyRef?.label||'')+'</p><div class="daily-schedule-fields"><label>日期<input name="date" type="date" required value="'+today+'"></label><label>時間<select name="time">'+buildTimeOptions('')+'</select></label></div><label>行程內容<textarea name="memo" rows="3" required>'+esc(memo)+'</textarea></label><p role="status" data-error></p><footer><button type="button" data-cancel>取消</button><button type="submit">儲存行程</button></footer></form>';
+ popup.innerHTML='<form><h2 id="dailyScheduleTitle">加入行程</h2><p>'+esc((inventory?c.sName:c.bName)||c.name)+(refs.length===1?' · '+esc(refs[0].label):'')+'</p><div class="daily-schedule-fields"><label>日期<input name="date" type="date" required value="'+today+'"></label><label>時間<select name="time">'+buildTimeOptions('')+'</select></label></div><label>行程內容<textarea name="memo" rows="3" required>'+esc(memo)+'</textarea></label><p role="status" data-error></p><footer><button type="button" data-cancel>取消</button><button type="submit">儲存行程</button></footer></form>';
  document.body.append(popup);popup.onclose=()=>{popup.remove();button.focus({preventScroll:true});};popup.querySelector('[data-cancel]').onclick=()=>popup.close();
  ScheduleReminders.mount(popup.querySelector('form'),null,()=>popup.querySelector('[name=date]').value,()=>popup.querySelector('[name=time]').value,popup.querySelector('footer'));
- popup.querySelector('form').onsubmit=e=>{e.preventDefault();const form=e.currentTarget,save=form.querySelector('[type=submit]');save.disabled=true;
- if((c.schedules||[]).some(x=>!x._deleted&&x.sourceReportKey===key)){popup.close();button.disabled=true;button.textContent='已加入';return;}
- const old=c.schedules;c.schedules=[...(old||[]),{remind:ScheduleReminders.read(form),reminderSetAt:new Date().toISOString(),id:crypto.randomUUID(),sourceReportKey:key,date:form.elements.date.value,time:form.elements.time.value,memo:form.elements.memo.value.trim(),propertyRef:record?.propertyRef,schedType:inventory?'庫存屋主':'經營買方',updatedAt:new Date().toISOString()}];
- if(!persist()){c.schedules=old;form.querySelector('[data-error]').textContent='儲存失敗，請重試。';save.disabled=false;return;}
- button.disabled=true;button.textContent='已加入';popup.close();window.render?.();};popup.showModal();
+ const form=popup.querySelector('form'),note=form.elements.memo,error=form.querySelector('[data-error]');
+ let generated=memo;
+ const checked=()=>refs.length<2?refs:refs.filter((r,i)=>form.querySelector('[data-ref="'+i+'"]').checked);
+ function describe(){
+  const chosen=checked(),keys=new Set(chosen.map(refKey)),counts={};
+  const events=Object.entries(record.matchEvents||{}).filter(([id])=>!c.searchReportSuppressions?.[id]);
+  const mapped=events.length&&events.every(([id])=>record.matchDemandEvents?.[id]?.length);
+  if(mapped)for(const [id,kind] of events){
+   if(record.matchDemandEvents[id].some(k=>keys.has(k)))counts[kind]=(counts[kind]||0)+1;
+  }
+  const summary=mapped?Object.entries(counts).map(([kind,n])=>({New:'首次收錄',Down:'降價'}[kind]||kind)+' '+n+' 筆').join('、'):'整份報告：'+memo;
+  const next=chosen.length?'回報 '+chosen.map(r=>r.label).join('、')+' · '+summary:'';
+  if(note.value===generated)note.value=next;
+  generated=next;error.textContent=chosen.length?'':'請至少選一組需求';
+ }
+ if(refs.length>1){
+  const group=document.createElement('fieldset');
+  group.style.cssText='min-width:0;border:1px solid #bed1e0;border-radius:8px;max-height:25vh;overflow:auto';
+  group.innerHTML='<legend>關聯需求（可複選）</legend>';
+  refs.forEach((ref,i)=>{
+   const label=document.createElement('label'),input=document.createElement('input');
+   input.type='checkbox';input.dataset.ref=i;input.checked=true;input.style.cssText='width:18px;height:18px;flex:none';
+   label.style.cssText='display:flex;flex-direction:row;align-items:center;gap:8px;overflow-wrap:anywhere;padding:7px 0';
+   label.append(input,(i+1)+' · '+ref.label);group.append(label);
+  });
+  form.querySelector('.daily-schedule-fields').before(group);group.onchange=describe;describe();
+ }
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const save=form.querySelector('[type=submit]');
+  if(save.disabled||!popup.open)return;
+  const latest=DB.find(x=>x.id===c.id&&!x._deleted&&!x.archived);
+  if(!latest||!lookup(latest)||signature(latest)!==original){
+   error.textContent='客戶或報告已更新，未儲存。請保留備註，重新開啟核對。';return;
+  }
+  const chosen=checked();
+  if(refs.length&&!chosen.length){error.textContent='請至少選一組需求';return;}
+  if(!note.value.trim()){error.textContent='請輸入行程內容';return;}
+  const added=()=>{button.disabled=true;button.textContent='已加入';popup.close();};
+  if(latest.schedules?.some(x=>!x._deleted&&x.sourceReportKey===key)){added();return;}
+  save.disabled=true;save.textContent='儲存中…';
+  const old=latest.schedules;
+  try{
+   const time=new Date().toISOString();
+   const entry={remind:ScheduleReminders.read(form),reminderSetAt:time,id:crypto.randomUUID(),sourceReportKey:key,date:form.elements.date.value,time:form.elements.time.value,memo:note.value.trim(),schedType:inventory?'庫存屋主':'經營買方',updatedAt:time};
+   if(chosen.length===1)entry.propertyRef=chosen[0];
+   if(chosen.length>1)entry.matchDemandRefs=chosen;
+   latest.schedules=[...(old||[]),entry];
+   if(!persist())throw Error();
+  }catch{
+   latest.schedules=old;error.textContent='儲存失敗，請重試。';save.disabled=false;save.textContent='儲存行程';return;
+  }
+  added();window.render?.();
+ };
+ popup.showModal();
 }
 function openMember(view,id){
  if(String(id).startsWith('inventory:')){
@@ -320,5 +379,19 @@ window.CRMErrors?.panel(view);
 const diagnostic=document.createElement('button');diagnostic.type='button';diagnostic.textContent='匯出比對紀錄';diagnostic.onclick=async()=>{diagnostic.disabled=true;try{const rows=[];for(const entry of window.InventoryMarket?.entries()||[]){if(!entry.config.id)continue;const state=await InventoryMarket.loadState(entry.config.id);rows.push({watchId:entry.config.id,label:entry.label,records:state?.records,events:state?.events,audit:state?.legacyOffAudit,ack:state?.ack,ackListings:state?.ackListings,reports:(entry.c.searchReportEvents||[]).filter(r=>r.id?.startsWith('inventory-watch:'+entry.config.id+':')),suppressed:entry.c.searchReportSuppressions});}const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,generatedAt:new Date().toISOString(),rows},null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='下架比對紀錄.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{view.querySelector('[data-message]').textContent='匯出未完成，請重試。';}finally{diagnostic.disabled=false;}};view.querySelector('footer').prepend(diagnostic);
 view.showModal();
 }
-window.DailySearchNotice={check,open,openDiagnostics,captureReviewed,commitReviewed,returnToReport};
+function reviewAllWithUndo(c){
+ const before=reviewed(),items=captureReviewed(c);
+ commitReviewed(items);
+ const after=reviewed();
+ return ()=>{
+  const now=reviewed();
+  for(const [id] of items){
+   if(now[id]!==after[id])continue;
+   if(before[id]===undefined)delete now[id];else now[id]=before[id];
+  }
+  localStorage.setItem(reviewKey,JSON.stringify(now));
+  if(dialog?.open)refreshChanges(dialog);
+ };
+}
+window.DailySearchNotice={reviewAllWithUndo,check,open,openDiagnostics,captureReviewed,commitReviewed,returnToReport};
 })();
