@@ -8350,14 +8350,20 @@ function confirmAction(msg, onConfirm, opts) {
     box.appendChild(btnRow);
     overlay.appendChild(box);
     document.body.appendChild(overlay);
-    document.getElementById('cf-no').onclick = function() { overlay.remove(); };
-    document.getElementById('cf-yes').onclick = function() {
-        var val = inputEl ? inputEl.value.trim() : undefined;
+    btnRow.querySelector('#cf-no').onclick = function() { overlay.remove(); };
+    const confirmButton=btnRow.querySelector('#cf-yes');
+    confirmButton.onclick = function() {
+        if(!overlay.isConnected)return;
+        const val=inputEl ? inputEl.value.trim() : undefined;
         if(onConfirm(val)!==false)overlay.remove();
-
     };
     if (inputEl) {
-        inputEl.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); document.getElementById('cf-yes').click(); } });
+        inputEl.addEventListener('keydown', function(e){
+            if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229&&!e.repeat){
+                e.preventDefault();
+                confirmButton.click();
+            }
+        });
         if (!window.matchMedia('(max-width:768px)').matches) setTimeout(function(){ inputEl.focus(); inputEl.select(); }, 50);
     }
 }
@@ -8650,9 +8656,10 @@ function renderTodoGroups(list) {
             : '<span class="dash-item-name" style="cursor:pointer" onclick="event.stopPropagation();showDet(\''+esc(t.clientId)+'\')">'+esc(t.clientName)+'</span>';
         const editAttrs='data-edit-todo="'+esc(t.id)+'" data-edit-owner="'+esc(t.personal?'_personalSchedules':t.clientId)+'" onclick="event.stopPropagation();editTodo(this.dataset.editTodo,this.dataset.editOwner)"';
         var editBtn = '<button class="btn-ic" '+editAttrs+' title="編輯" style="font-size:13px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
-        var delBtn = '<button class="btn-ic" onclick="event.stopPropagation();deleteTodo(\''+esc(t.id)+'\')" title="刪除" style="font-size:13px;padding:2px 4px"><i class="ti ti-trash" style="color:#DC2626"></i></button>';
+        const todoTarget='data-action-id="'+esc(t.id)+'" data-action-owner="'+esc(t.personal?'_personalSchedules':t.clientId)+'"';
+        var delBtn = '<button class="btn-ic" '+todoTarget+' onclick="event.stopPropagation();deleteTodo(this.dataset.actionId,this.dataset.actionOwner)" title="刪除" style="font-size:13px;padding:2px 4px"><i class="ti ti-trash" style="color:#DC2626"></i></button>';
         var toSchedBtn = '<button class="btn-ic" data-source-todo="'+esc(t.id)+'" data-source-owner="'+esc(t.personal?'_personalSchedules':t.clientId)+'" onclick="event.stopPropagation();todoToSchedule(this.dataset.sourceTodo,this.dataset.sourceOwner)" title="轉行程" aria-label="轉行程" style="font-size:13px;padding:2px 4px"><span aria-hidden="true" style="color:#2563EB;font-size:20px;line-height:1">⇄</span></button>';
-        var doneBtn = '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completeTodo(\''+esc(t.id)+'\')" title="完成" style="font-size:13px;padding:2px 4px"><span aria-hidden="true">✓</span></button>';
+        var doneBtn = '<button class="btn-ic dash-done-btn" '+todoTarget+' onclick="event.stopPropagation();completeTodo(this.dataset.actionId,this.dataset.actionOwner)" title="完成" style="font-size:13px;padding:2px 4px"><span aria-hidden="true">✓</span></button>';
         return '<div class="dash-item dash-clickedit dash-todo-item" style="flex-direction:column;align-items:stretch;gap:2px" '+editAttrs+'>' +
             '<div class="dash-todo-heading" style="display:flex;align-items:center;gap:8px;width:100%">' +
                 '<button type="button" class="todo-star" data-todo-id="'+esc(t.id)+'" aria-pressed="'+t.important+'" aria-label="重要待辦 '+esc(t.clientName)+'" title="'+(t.important?'取消重要':'標為重要')+'" onclick="event.stopPropagation();toggleTodoStar(this)">'+(t.important?'★':'☆')+'</button>' +
@@ -8843,46 +8850,50 @@ function editTodo(todoId,ownerId) {
     addTodo({editing:todoId,ownerId});
 }
 
-function _removeTodoById(todoId) {
-    var c = DB.find(function(x){ return !x._deleted && x.todos && x.todos.some(function(t){ return t.id === todoId && !t._deleted; }); });
-    if (c) {
-        c.todos.forEach(function(t){ if (t.id === todoId) { t._deleted = true; t.updatedAt = _nowISO(); } });
-        return { clientId:c.id, clientName:c.name, memo:'' };
-    }
-    var arr = _getPT();
-    var found = arr.find(function(t){ return t.id === todoId && !t._deleted; });
-    if (found) {
-        found._deleted = true; found.updatedAt = _nowISO();
-
-        return { clientId:'', clientName:'個人', memo:found.memo, personal:true };
-    }
-    return null;
+function completeTodo(todoId,ownerId) {
+    confirmTodoAction(todoId,ownerId,true);
 }
 
-function completeTodo(todoId) {
-    var _t0 = _getAllTodos().find(function(x){ return x.id === todoId; });
-    if (!_t0) return;
-    confirmAction('確定完成此待辦？', function(editedMemo) {
-        var all = _getAllTodos();
-        var t = all.find(function(x){ return x.id === todoId; });
-        if (!t) return;
-        var memo = (typeof editedMemo === 'string') ? editedMemo : (t.memo || '');
-        _removeTodoById(todoId);
-        _addDoneTodo({ important:t.important, clientId:t.clientId, clientName:t.clientName, memo:memo, propertyRef:t.propertyRef, schedType:t.schedType, personal:t.personal, addedAt:t.addedAt, doneAt:new Date().toISOString() });
+function deleteTodo(todoId,ownerId) {
+    confirmTodoAction(todoId,ownerId,false);
+}
+
+function confirmTodoAction(todoId,ownerId,complete) {
+    const source=resolveActiveTodo(todoId,ownerId);
+    if(!source)return;
+    const sourceId=source.owner.id;
+    const version=actionRecordVersion(source.todo);
+    const options=complete?{editPrefill:source.todo.memo||'',editLabel:'待辦內容（可修改）'}:{};
+    confirmAction(complete?'確定完成此待辦？':'確定刪除此待辦？',function(editedMemo){
+        const current=resolveActiveTodo(todoId,sourceId,version);
+        if(!current)return false;
+        const {owner,todo}=current;
+        const now=new Date(Math.max(Date.now(),(Date.parse(todo.updatedAt)||0)+1)).toISOString();
+        if(complete){
+            const personal=sourceId==='_personalSchedules';
+            const id='done_todo_'+encodeURIComponent(JSON.stringify([sourceId,todoId])).replace(/'/g,'%27');
+            const records=_getPSRecord();
+            if(!DB.includes(records))return false;
+            if(records.doneTodos?.some(row=>row.id===id)){
+                showToast('已有這筆待辦的完成紀錄，請核對最新清單','warn',7000);
+                return false;
+            }
+            _addDoneTodo({
+                id,important:!!todo.important,clientId:personal?'':sourceId,
+                clientName:personal?'個人':owner.name,personal,
+                memo:typeof editedMemo==='string'?editedMemo:(todo.memo||''),
+                propertyRef:todo.propertyRef,schedType:todo.schedType,
+                addedAt:todo.addedAt,doneAt:now,updatedAt:now
+            });
+        }
+        todo._deleted=true;
+        todo.updatedAt=now;
         if(!commitCustomerAction(true))return false;
         render();
-    }, { editPrefill: _t0.memo || '', editLabel: '待辦內容（可修改）' });
+    },options);
 }
 
-function deleteTodo(todoId) {
-    confirmAction('確定刪除此待辦？', function() {
-        _removeTodoById(todoId);
-        if(!commitCustomerAction(true))return false;
-        render();
-    });
-}
-
-// 編輯及轉換共用相同的歸屬、識別碼與版本檢查。
+// 待辦操作共用相同的歸屬、識別碼與版本檢查。
 function resolveActiveTodo(todoId,ownerId,version) {
     const matches=[];
     for(const owner of DB){
