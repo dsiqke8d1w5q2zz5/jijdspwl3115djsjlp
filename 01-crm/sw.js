@@ -1,4 +1,4 @@
-var CACHE_NAME = 'crm-v20261230cards2';
+var CACHE_NAME = 'crm-v20261230park1';
 var URLS_TO_CACHE = [
   './buyer-import-worker.js?v=20261226net1',
   './inventory-feed-scope.js?v=20261203scope1',
@@ -44,7 +44,7 @@ var URLS_TO_CACHE = [
   './responsive-layout.css?v=20261202income1',
   './detail-properties.js?v=20261226dates1',
   './edit-layout.js?v=20261118tabs401',
-  './deal-metrics.js?v=20261226dates1',
+  './deal-metrics.js?v=20261230park1',
   './property-purpose.js?v=20261128deal4',
   './schedule-property.js?v=20261118tabs401',
   './sync-notice.js?v=20261005audit210',
