@@ -2,7 +2,7 @@
 (function(){
  'use strict';
  const $=id=>document.getElementById(id),copy=o=>JSON.parse(JSON.stringify(o));
- const defaults={guides:true,locks:{person:false,main:false,logo:false},frame:{fit:'cover',width:3200,height:900,ratio:'original',mode:'single',split:50,gap:0,zoom:100,x:50,y:50,secondZoom:100,secondX:50,secondY:50,thirdZoom:100,thirdX:50,thirdY:50,fourthZoom:100,fourthX:50,fourthY:50},texts:[],capPoint:{x:.5,y:.2},front:false,format:'jpeg',logo:{x:.85,y:.15,size:.15}};
+ const defaults={guides:true,locks:{person:false,main:false,logo:false},frame:{thin:false,fit:'cover',width:3200,height:900,ratio:'original',mode:'single',split:50,gap:0,zoom:100,x:50,y:50,secondZoom:100,secondX:50,secondY:50,thirdZoom:100,thirdX:50,thirdY:50,fourthZoom:100,fourthX:50,fourthY:50},texts:[],capPoint:{x:.5,y:.2},front:false,format:'jpeg',logo:{x:.85,y:.15,size:.15}};
  const families={sans:'"Microsoft JhengHei","PingFang TC",sans-serif',serif:'"PMingLiU","Songti TC",serif',kai:'"DFKai-SB","BiauKai",serif'};
  function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
  function clone(c){if(!c)return null;const out=canvas(c.width,c.height);out.getContext('2d').drawImage(c,0,0);return out;}
@@ -18,6 +18,7 @@
   if(['cover','contain','blur'].includes(f.fit))s.frame.fit=f.fit;
   if(s.frame.ratio==='auto'&&s.frame.fit==='cover')s.frame.fit='contain';
   if(validSize(f.width,f.height)){s.frame.width=f.width;s.frame.height=f.height;}
+  s.frame.thin=f.thin===true;
   s.frame.split=number(f.split,25,75,50);s.frame.gap=number(f.gap,0,40,0);
   s.guides=raw.guides!==false;s.locks={person:raw.locks?.person===true,main:raw.locks?.main===true,logo:raw.locks?.logo===true};s.front=raw.front===true;s.format=raw.format==='png'?'png':'jpeg';
   s.capPoint={x:number(raw.capPoint?.x,0,1,.5),y:number(raw.capPoint?.y,0,1,.2)};
@@ -34,7 +35,7 @@
    <label class="it-lb" for="icFrameMode">排列</label><select id="icFrameMode" class="it-in"><option value="single">單張照片</option><option value="lr">左右雙圖</option><option value="tb">上下雙圖</option><option value="three">三圖：一大兩小</option><option value="four">四圖：四宮格</option></select>
    <label class="it-lb" for="icFit">圖片填入方式</label><select id="icFit" class="it-in"><option value="cover">填滿裁切</option><option value="contain">完整顯示</option><option value="blur">智慧延伸（模糊背景）</option></select>
    <p id="icFitNote" class="ic-note"></p>
-   <div id="icSecondControls"><label class="ic-file">選擇第二張照片<input type="file" id="icSecondFile" accept="image/*"></label><p id="icSecondName" class="ic-note">尚未選擇第二張照片</p><label class="it-lb">第一張占比 <input id="icSplit" type="range" min="25" max="75" value="50"></label><label class="it-lb">圖片間距 <input id="icFrameGap" type="range" min="0" max="40" value="0"></label></div>
+   <div id="icSecondControls"><label class="ic-file">選擇第二張照片<input type="file" id="icSecondFile" accept="image/*"></label><p id="icSecondName" class="ic-note">尚未選擇第二張照片</p><label class="it-lb">第一張占比 <input id="icSplit" type="range" min="25" max="75" value="50"></label><label class="ic-check"><input type="checkbox" id="icThin">細白邊</label><label class="it-lb">圖片間距 <input id="icFrameGap" type="range" min="0" max="40" value="0"></label></div>
    <div id="icFrameRanges"></div>`;
   $('icPersonSection')?.after(crop);if(!crop.isConnected)document.querySelector('.ic-controls').append(crop);
   for(const [id,title,min,max] of [['zoom','第一張放大',100,300],['x','第一張左右取景',0,100],['y','第一張上下取景',0,100],['secondZoom','第二張放大',100,300],['secondX','第二張左右取景',0,100],['secondY','第二張上下取景',0,100],['thirdZoom','第三張放大',100,300],['thirdX','第三張左右取景',0,100],['thirdY','第三張上下取景',0,100],['fourthZoom','第四張放大',100,300],['fourthX','第四張左右取景',0,100],['fourthY','第四張上下取景',0,100]]){
@@ -44,6 +45,8 @@
   for(const [id,key] of [['icRatio','ratio'],['icFrameMode','mode'],['icFit','fit'],['icSplit','split'],['icFrameGap','gap']]){
    $(id).oninput=()=>{
     const f=settings.frame;
+    if(key==='mode'&&f.mode==='single'&&['lr','tb'].includes($(id).value)&&!f.gap)f.thin=true;
+    if(key==='gap')f.thin=false;
     f[key]=['ratio','mode','fit'].includes(key)?$(id).value:Number($(id).value);
     if(key==='mode'&&['lr','tb'].includes(f.mode)&&f.ratio==='original')f.ratio='auto';
     if(f.ratio==='auto'&&f.fit==='cover'){
@@ -52,6 +55,7 @@
     sync();change();
    };
   }
+  $('icThin').onchange=()=>{settings.frame.thin=$('icThin').checked;settings.frame.gap=0;sync();change();};
   function updateSize(){
    const w=$('icWidth').valueAsNumber,h=$('icHeight').valueAsNumber;
    const ok=validSize(w,h);
@@ -102,17 +106,17 @@
     const row=document.createElement('div');row.className='ic-actions';
     const color=document.createElement('input');color.type='color';color.value=t.color;color.setAttribute('aria-label','文字顏色');color.oninput=()=>{t.color=color.value;change();};row.append(color);
     const font=document.createElement('select');font.setAttribute('aria-label','文字字體');for(const [v,n] of [['sans','黑體'],['serif','明體'],['kai','楷體'],['light','細黑體'],['book','細明體'],['italic','斜體黑體']])font.add(new Option(n,v));font.value=t.font;font.onchange=()=>{t.font=font.value;change();};row.append(font);
-    const remove=document.createElement('button');remove.type='button';remove.textContent='刪除文字';remove.onclick=()=>{settings.texts=settings.texts.filter(x=>x.id!==t.id);textList();change();};row.append(remove);const save=document.createElement('button');save.type='button';save.textContent='存為常用';save.onclick=()=>saveText(t.text);row.append(save);box.append(row);const position=document.createElement('select');position.setAttribute('aria-label','快速定位');position.add(new Option('移至指定位置…',''));for(const [v,label] of [['.2,.15','左上'],['.5,.15','上方中央'],['.8,.15','右上'],['.5,.5','正中央'],['.2,.85','左下'],['.5,.85','下方中央'],['.8,.85','右下']])position.add(new Option(label,v));position.disabled=t.locked===true;position.onchange=()=>{if(!position.value)return;api.flush();[t.x,t.y]=position.value.split(',').map(Number);position.value='';change();api.flush();};box.append(position);
+    const remove=document.createElement('button');remove.type='button';remove.textContent='刪除文字';remove.onclick=()=>removeText(t.id);row.append(remove);const save=document.createElement('button');save.type='button';save.textContent='存為常用';save.onclick=()=>saveText(t.text);row.append(save);box.append(row);const position=document.createElement('select');position.setAttribute('aria-label','快速定位');position.add(new Option('移至指定位置…',''));for(const [v,label] of [['.2,.15','左上'],['.5,.15','上方中央'],['.8,.15','右上'],['.5,.5','正中央'],['.2,.85','左下'],['.5,.85','下方中央'],['.8,.85','右下']])position.add(new Option(label,v));position.disabled=t.locked===true;position.onchange=()=>{if(!position.value)return;api.flush();[t.x,t.y]=position.value.split(',').map(Number);position.value='';change();api.flush();};box.append(position);
     const palette=document.createElement('div');palette.className='ic-palette';for(const [label,value] of [['黑','#000000'],['白','#ffffff'],['灰','#808080'],['紅','#e53935'],['橘','#f57c00'],['黃','#ffca28'],['綠','#2e7d32'],['青','#008b8b'],['藍','#1565c0'],['深藍','#173756'],['紫','#7b1fa2'],['粉','#ec407a'],['棕','#795548'],['金','#d4af62'],['米白','#f4eee3'],['淺藍','#81d4fa']]){const b=document.createElement('button');b.type='button';b.style.background=value;b.title=label;b.setAttribute('aria-label',label);b.onclick=()=>{color.value=value;t.color=value;change();};palette.append(b);}box.append(palette);
     for(const [key,label,min,max,step] of [['size','字級',12,120,1],['bg','底色濃度',0,.9,.05]]){const l=document.createElement('label');l.className='it-lb';l.textContent=label;const r=document.createElement('input');r.type='range';r.min=min;r.max=max;r.step=step;r.value=t[key];r.oninput=()=>{t[key]=Number(r.value);change();};l.append(r);box.append(l);}
     const lock=document.createElement('label');lock.className='ic-check';const toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=t.locked===true;toggle.setAttribute('aria-label','鎖定這組文字');toggle.onchange=()=>{t.locked=toggle.checked;textList();change();};lock.append(toggle,document.createTextNode('鎖定位置與大小'));box.append(lock);box.querySelector('input[type=range]').disabled=t.locked===true;$('icTextList').append(box);
    }
    if(focusId&&$(focusId)){$(focusId).focus({preventScroll:true});if(typeof selection==='number'&&typeof $(focusId).setSelectionRange==='function')$(focusId).setSelectionRange(selection,selection);}
   }
-  function addText(text='輸入文字'){if(api.busy())return;if(settings.texts.length>=6){api.status('主文字之外最多可新增 6 段文字。',true);textMessage('已達 6 段新增文字上限。');return;}api.flush();const t={id:crypto.randomUUID(),text,x:.5,y:.25+settings.texts.length*.08,size:36,color:'#ffffff',bg:.4,font:'sans'};settings.texts.push(t);$('itUseCap').checked=true;textList();change();api.flush();$('icText_'+t.id).scrollIntoView({block:'nearest'});$('icText_'+t.id).focus({preventScroll:true});}
+  function addText(text='輸入文字'){selectText(null);if(api.busy())return;if(settings.texts.length>=6){api.status('主文字之外最多可新增 6 段文字。',true);textMessage('已達 6 段新增文字上限。');return;}api.flush();const t={id:crypto.randomUUID(),text,x:.5,y:.25+settings.texts.length*.08,size:36,color:'#ffffff',bg:.4,font:'sans'};settings.texts.push(t);$('itUseCap').checked=true;textList();change();api.flush();$('icText_'+t.id).scrollIntoView({block:'nearest'});$('icText_'+t.id).focus({preventScroll:true});}
   $('icTextAdd').onclick=()=>addText();
   const output=document.createElement('div');output.innerHTML=`<label class="it-lb" for="icFormat">下載格式</label><select id="icFormat" class="it-in"><option value="jpeg">JPG（照片檔案較小）</option><option value="png">PNG（文字與線條無損）</option></select><p id="icDimensions" class="ic-note"></p><p class="ic-note">PNG 為無損格式，不使用 JPG 品質設定。</p>`;$('icOutput').prepend(output);$('icFormat').onchange=()=>{settings.format=$('icFormat').value;change();};
-  const zoom=document.createElement('div');zoom.className='ic-view-tools';zoom.innerHTML=`<label class="ic-check"><input id="icGuides" type="checkbox" checked>對齊吸附</label><label>檢視 <select id="icZoom"><option value="fit">符合視窗</option><option value="1">100%</option><option value="2">200%</option></select></label><label>背景 <select id="icViewBackground"><option value="neutral">灰</option><option value="light">白</option><option value="dark">黑</option></select></label><span class="ic-note">拖曳文字或人物可移動；放大後可捲動檢查。</span>`;$('icStage').before(zoom);
+  const zoom=document.createElement('div');zoom.className='ic-view-tools';zoom.innerHTML=`<label class="ic-check"><input id="icGuides" type="checkbox" checked>對齊吸附</label><label>檢視 <select id="icZoom"><option value="fit">符合視窗</option><option value="1">100%</option><option value="2">200%</option></select></label><label>背景 <select id="icViewBackground"><option value="neutral">灰</option><option value="light">白</option><option value="dark">黑</option></select></label><span class="ic-note">在文字分頁點選文字可編輯或刪除，拖曳可移動。</span>`;$('icStage').before(zoom);
   $('icGuides').onchange=()=>{settings.guides=$('icGuides').checked;change();};$('icZoom').onchange=()=>view();$('icViewBackground').onchange=()=>{$('icStage').dataset.background=$('icViewBackground').value;};
   function view(){const c=$('icCanvas'),z=$('icZoom').value;$('icStage').classList.toggle('ic-zoomed',z!=='fit');c.style.width=z==='fit'?'':Math.round(c.width*Number(z))+'px';c.style.maxWidth=z==='fit'?'':'none';}
   const mini=document.createElement('div');mini.className='ic-mini';mini.innerHTML='<button id="icMiniToggle" type="button">收合小預覽</button><canvas id="icMiniCanvas" aria-label="即時小預覽"></canvas>';$('imageComposer').querySelector('.ic-body').prepend(mini);$('icMiniToggle').onclick=()=>{miniVisible=!miniVisible;$('icMiniCanvas').hidden=!miniVisible;$('icMiniToggle').textContent=miniVisible?'收合小預覽':'展開小預覽';};
@@ -121,6 +125,8 @@
    for(const k of ['zoom','x','y','secondZoom','secondX','secondY','thirdZoom','thirdX','thirdY','fourthZoom','fourthX','fourthY']){$('icFrame_'+k).value=settings.frame[k];$('icFrame_'+k).parentElement.hidden=k.startsWith('second')&&settings.frame.mode==='single'||k.startsWith('third')&&!['three','four'].includes(settings.frame.mode)||k.startsWith('fourth')&&settings.frame.mode!=='four';}
    for(const key of ['third','fourth']){const box=$('icExtra_'+key);if(box){box.hidden=key==='third'?!['three','four'].includes(settings.frame.mode):settings.frame.mode!=='four';$('icName_'+key).textContent=(key==='third'?third:fourth)?'已載入照片':'尚未選擇照片';}}
    const f=settings.frame,auto=f.ratio==='auto',custom=f.ratio==='custom';
+   $('icThin').parentElement.hidden=!['lr','tb'].includes(f.mode);
+   $('icThin').checked=f.thin&&!f.gap;
    $('icFit').value=f.fit;
    $('icSizeBox').hidden=!custom;
    $('icWidth').value=f.width;$('icHeight').value=f.height;
@@ -199,7 +205,7 @@
   }
   function paintText(ctx,t,w,h){if(!t.text.trim())return null;const fs=t.size*w/1000,lines=t.text.split('\n').slice(0,12),pad=fs*.3;ctx.save();ctx.font=(t.font==='italic'?'italic ':'')+(['light','book'].includes(t.font)?'400 ':'700 ')+fs+'px '+(families[t.font==='book'?'serif':t.font]||families.sans);const widths=lines.map(l=>ctx.measureText(l).width),bw=Math.min(w,Math.max(...widths)+2*pad),bh=fs*1.25*lines.length+pad,xx=Math.max(0,Math.min(w-bw,t.x*w-bw/2)),yy=Math.max(0,Math.min(h-bh,t.y*h-bh/2));
    if(t.bg){ctx.fillStyle='rgba(0,0,0,'+t.bg+')';ctx.beginPath();ctx.roundRect(xx,yy,bw,bh,fs*.15);ctx.fill();}ctx.fillStyle=t.color;ctx.textBaseline='middle';ctx.textAlign='center';for(let i=0;i<lines.length;i++)ctx.fillText(lines[i],xx+bw/2,yy+pad/2+fs*.625+i*fs*1.25,bw-2*pad);ctx.restore();return {id:t.id,x:xx/w,y:yy/h,w:bw/w,h:bh/h};}
-  function paint(ctx,w,h,o,preview=false,logoImage=logo){const s=o.studio||settings,result=[];
+  function paint(ctx,w,h,o,preview=false,logoImage=logo,mainBox){const s=o.studio||settings,result=mainBox?[mainBox]:[];
    if(o.useCap){if(o.capPos==='free')result.push(paintText(ctx,{id:'main',text:o.capText,size:o.capSz,color:o.capColor,font:o.capFont,bg:o.capBg,...s.capPoint},w,h));for(const t of s.texts)result.push(paintText(ctx,t,w,h));}
    if(logoImage){const ph=h*s.logo.size,pw=ph*logoImage.width/logoImage.height;ctx.drawImage(logoImage,w*s.logo.x-pw/2,h*s.logo.y-ph/2,pw,ph);result.push({id:'logo',x:s.logo.x-pw/(2*w),y:s.logo.y-ph/(2*h),w:pw/w,h:ph/h});}
    if(preview)boxes=result.filter(Boolean);
@@ -215,9 +221,58 @@
   }
   function guides(c,lines){const ctx=c.getContext('2d');ctx.save();ctx.strokeStyle='#00c9ef';ctx.lineWidth=c.width/600;ctx.setLineDash([c.width/150,c.width/200]);for(const line of lines){const at=clampLine(line.at);ctx.beginPath();if(line.axis==='x'){ctx.moveTo(at*c.width,0);ctx.lineTo(at*c.width,c.height);}else{ctx.moveTo(0,at*c.height);ctx.lineTo(c.width,at*c.height);}ctx.stroke();}ctx.restore();}
   function clampLine(v){return Math.max(.001,Math.min(.999,v));}
-  function afterRender(){sync();view();$('icRepair').disabled=!api.getFullPerson()||api.busy();$('icAssetSave').disabled=!api.getPerson()||api.busy();const c=$('icCanvas'),m=$('icMiniCanvas');if(c.width&&c.height){m.width=280;m.height=Math.round(280*c.height/c.width);m.getContext('2d').drawImage(c,0,0,m.width,m.height);}mini.hidden=!api.hasPhoto();}
+  let selected=null;
+  const actions=document.createElement('span');
+  actions.id='icSelectedText';actions.hidden=true;
+  actions.innerHTML='<strong></strong><button type="button">編輯</button><button type="button" id="icDeleteText">刪除文字</button>';
+  zoom.append(actions);
+  function selectText(id){
+   selected=id;
+   actions.hidden=!id;
+   zoom.querySelector('.ic-note').hidden=!!id;
+   if(id)actions.firstChild.textContent=id==='main'?'主文字':'文字 '+(settings.texts.findIndex(t=>t.id===id)+2);
+  }
+  actions.querySelector('button').onclick=()=>{
+   const input=selected==='main'?$('itCapText'):$('icText_'+selected);
+   if(input){input.focus();input.select();input.scrollIntoView({block:'nearest'});}
+  };
+  function removeText(id=selected){
+   if(!id||api.busy())return;
+   api.flush();
+   if(id==='main')$('itCapText').value='';
+   else settings.texts=settings.texts.filter(t=>t.id!==id);
+   selectText(null);
+   if(!$('itCapText').value.trim()&&!settings.texts.some(t=>t.text.trim())){
+    $('itUseCap').checked=false;itToggleSec();
+   }
+   textList();change();api.flush();$('icCanvas').focus({preventScroll:true});
+   api.status('已刪除文字，可按復原。');
+  }
+  $('icDeleteText').onclick=()=>removeText();
+  function outline(c){
+   if(!selected)return;
+   const b=boxes.find(t=>t.id===selected);
+   if(!b||!api.hasPhoto()||$('icTab_caption').getAttribute('aria-selected')!=='true'){selectText(null);return;}
+   const ctx=c.getContext('2d'),k=c.width/Math.max(1,c.clientWidth);
+   ctx.save();
+   for(const [color,size] of [['white',3],['#00758a',1.5]]){
+    ctx.strokeStyle=color;ctx.lineWidth=k*size;
+    ctx.strokeRect(b.x*c.width,b.y*c.height,b.w*c.width,b.h*c.height);
+   }
+   ctx.restore();
+  }
+  function divider(ctx,w,h,photo,f,aux){
+   if(!f.thin||f.gap||!['lr','tb'].includes(f.mode)||!aux.second)return;
+   const split=f.ratio==='auto'?geometry(photo,f,aux).split:f.split/100;
+   const size=Math.max(1,Math.round(w/1000));
+   ctx.save();ctx.fillStyle='#fff';
+   if(f.mode==='lr')ctx.fillRect(Math.round(w*split-size/2),0,size,h);
+   else ctx.fillRect(0,Math.round(h*split-size/2),w,size);
+   ctx.restore();
+  }
+  function afterRender(){if(!api.hasPhoto())selectText(null);sync();view();$('icRepair').disabled=!api.getFullPerson()||api.busy();$('icAssetSave').disabled=!api.getPerson()||api.busy();const c=$('icCanvas'),m=$('icMiniCanvas');if(c.width&&c.height){m.width=280;m.height=Math.round(280*c.height/c.width);m.getContext('2d').drawImage(c,0,0,m.width,m.height);}mini.hidden=!api.hasPhoto();}
   sync();
-  return {options:()=>copy(settings),set:value=>{settings=clean(value);sync();textList();},aspect,background,paint,hit,dragTo,locked,setTargets,snap,guides,afterRender,hasSecond:()=>!!second,aux:()=>({second,secondName,third,fourth,logo}),restoreAux:a=>{second=a.second;third=a.third||null;fourth=a.fourth||null;secondName=a.secondName||'';logo=a.logo;$('icSecondName').textContent=second?(secondName||'已載入拼版照片'):'尚未選擇第二張照片';sync();},clean,clone};
+  return {options:()=>copy(settings),selectText,removeText,outline,divider,hasSelection:()=>!!selected,set:value=>{selectText(null);settings=clean(value);sync();textList();},aspect,background,paint,hit,dragTo,locked,setTargets,snap,guides,afterRender,hasSecond:()=>!!second,aux:()=>({second,secondName,third,fourth,logo}),restoreAux:a=>{second=a.second;third=a.third||null;fourth=a.fourth||null;secondName=a.secondName||'';logo=a.logo;$('icSecondName').textContent=second?(secondName||'已載入拼版照片'):'尚未選擇第二張照片';sync();},clean,clone};
  }
  function repair(api){
   const source=api.getOriginal(),initial=api.getFullPerson();if(!source||!initial)return;

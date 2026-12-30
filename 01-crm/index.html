@@ -829,7 +829,7 @@
 .sp-paused > :first-child > :not(.sp-archive-btn):not(.c-del){opacity:.45}
 .sp-paused .sp-archive-btn{opacity:1;box-shadow:0 0 0 1px #059669}
 </style>
-    <link rel="stylesheet" href="image-composer.css?v=20261230fit1">
+    <link rel="stylesheet" href="image-composer.css?v=20261230text1">
     <link rel="stylesheet" href="area-editor.css?v=20261005audit210">
     <link rel="stylesheet" href="transcript-import.css?v=20261221land2">
     <link rel="stylesheet" href="ui-foundation.css?v=20261005audit210">
@@ -14048,6 +14048,8 @@ function itDraw(canvas, img, o, outW, outH) {
         ctx.fillStyle=color;ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=cs*.12;
         lines.forEach(function(t,i){ctx.fillText(t,tx,by+padY+ascent+i*lh);});
         ctx.restore();
+        const left=tx-(o.capPos==='br'?1:o.capPos==='bl'?0:0.5)*maxw-padX;
+        return {id:'main',fixed:true,x:left/outW,y:by/outH,w:(maxw+2*padX)/outW,h:blockH/outH};
     }
 }
 
@@ -14775,12 +14777,12 @@ function deleteMktTemplate(idx) {
 <script src="brand-banner.js?v=20260928sync1"></script>
 <template id="imageModules"><script src="image-storage.js?v=20260928sync1"></script>
 <script src="image-redaction.js?v=20260928sync1"></script>
-<script src="image-studio.js?v=20261230fit1"></script>
+<script src="image-studio.js?v=20261230text1"></script>
 <script src="image-layouts.js?v=20260928sync1"></script>
 <script src="image-ai.js?v=20261005audit210"></script>
 <script src="image-ai-editor.js?v=20261005audit210"></script>
 <script src="image-enhance.js?v=20261005audit210"></script>
-<script src="image-composer.js?v=20261230fit1"></script></template>
+<script src="image-composer.js?v=20261230text1"></script></template>
 <script>
 let imageToolsReady;
 function loadImageTools(){

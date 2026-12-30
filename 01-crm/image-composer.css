@@ -66,3 +66,8 @@
 .ic-size-pair input{box-sizing:border-box;min-width:0;width:100%;margin-top:4px}
 #icSizeError{font-size:14px;color:#a32d21}
 #icSecondName{overflow-wrap:anywhere}
+
+#icSelectedText:not([hidden]){display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;color:#075570}
+#icSelectedText button{min-height:38px;padding:5px 10px}
+#icSelectedText #icDeleteText{color:#a52121;background:#fff5f5;border-color:#e8adad}
+#icSelectedText[hidden]{display:none}
