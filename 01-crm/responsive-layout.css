@@ -92,7 +92,7 @@
  .fill-overlay:has(.fill-menu){padding:8px!important;align-items:flex-start!important;overflow-y:auto}
  .fill-overlay>.fill-menu{max-height:calc(100dvh - 16px)!important;overflow-y:auto;min-height:0!important}
  .fill-menu:has(#qs-date),.fill-menu:has(#cl-date){height:auto!important;min-height:0!important}
- .ic-dialog{height:98dvh;max-height:98dvh}.ic-dialog .ic-head{padding-top:6px;padding-bottom:6px}
+ .ic-dialog,dialog:where(#compare591){height:98dvh;max-height:98dvh}.ic-dialog .ic-head{padding-top:6px;padding-bottom:6px}
  .ic-dialog .ic-toolbar{padding-top:5px;padding-bottom:5px}
  .transcript-dialog{max-height:calc(100dvh - 16px)}
 }
@@ -188,7 +188,7 @@
  body #perfModal>.modal,body #tplModal>.modal{height:100%!important}
  body .fill-overlay:has(.fill-menu),body .fill-overlay:has(.modal){align-items:center!important;justify-content:center!important;padding:12px!important}
  body .fill-overlay:has(#ps-date)>.fill-menu,body .fill-overlay>.fill-menu,body .fill-overlay>.modal{min-height:0!important;max-width:100%!important;max-height:calc(var(--app-safe-height) - 24px)!important;overflow-y:auto}
- body dialog.transcript-dialog,body dialog.ic-dialog{top:var(--app-safe-top);bottom:var(--app-safe-bottom);left:var(--app-safe-left);right:var(--app-safe-right);max-height:calc(var(--app-safe-height) - 24px)!important;margin:auto}
+ body dialog.transcript-dialog,body dialog.ic-dialog,body dialog#compare591{top:var(--app-safe-top);bottom:var(--app-safe-bottom);left:var(--app-safe-left);right:var(--app-safe-right);max-height:calc(var(--app-safe-height) - 24px)!important;margin:auto}
  body .modal-foot{padding-bottom:8px!important}
 }
 
@@ -336,7 +336,7 @@
 .ic-dialog #icFrameRanges>.it-lb,.ic-dialog #icSecondControls>.it-lb{display:grid;grid-template-columns:105px minmax(0,1fr);gap:8px;align-items:center;margin:4px 0}
 .ic-dialog .ic-preview{padding:10px 14px;gap:8px}
 @media(min-width:769px){.ic-dialog .ic-controls button,.ic-dialog .ic-controls .ic-file{min-height:32px;padding:5px 8px;font-size:13px}.ic-dialog .ic-toolbar button{min-height:34px;padding:6px 9px;font-size:13px}}
-@media(min-width:1200px){.ic-dialog .ic-toolbar .ic-tabs{flex:1 1 auto;min-width:0}.ic-dialog .ic-toolbar .ic-history{margin-left:0;padding-right:8px}.ic-dialog .ic-downloads{gap:5px}.ic-dialog .ic-body{grid-template-columns:290px minmax(0,1fr)}}
+@media(min-width:1200px){.ic-dialog .ic-toolbar .ic-tabs{flex:1 1 auto;min-width:0}.ic-dialog .ic-toolbar .ic-history{margin-left:0;padding-right:8px}.ic-dialog .ic-downloads{gap:5px}.ic-dialog .ic-body,dialog .cmp-body{grid-template-columns:290px minmax(0,1fr)}}
 
 /* Compact template chrome leaves the space for the selected content. */
 #tplModal .modal-head{padding:10px 16px;min-height:0}

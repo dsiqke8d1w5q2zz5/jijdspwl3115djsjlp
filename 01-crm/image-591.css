@@ -1,4 +1,4 @@
-#compare591{width:min(1180px,96vw);height:min(860px,95dvh);max-width:96vw;max-height:95dvh;margin:auto;padding:0;border:1px solid #c1d2df;border-radius:16px;color:#183755;background:white;font:15px/1.5 "Microsoft JhengHei",sans-serif;overflow:hidden}
+#compare591{color:#183755;background:white;font:15px/1.5 "Microsoft JhengHei",sans-serif;overflow:hidden}
 #compare591[open]{display:flex;flex-direction:column}
 #compare591::backdrop{background:#0b253dc4}
 #compare591 *{box-sizing:border-box;min-width:0}
@@ -17,8 +17,8 @@
 #compare591 button:enabled:hover{background:#e6f5fa;color:#0a5569}
 #compare591 :focus-visible{outline:3px solid #008dab;outline-offset:2px}
 #compare591 [data-action=download],#compare591 [data-action=pair]{background:#153b60;color:white}
-#compare591 .cmp-body{display:grid;grid-template-columns:340px minmax(0,1fr);min-height:0;flex:1}
-#compare591 .cmp-settings{padding:16px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+#compare591 .cmp-body{display:grid;min-height:0;flex:1}
+#compare591 .cmp-settings{padding:12px;overflow:auto;display:flex;flex-direction:column;gap:9px}
 #compare591 .cmp-settings>*{flex-shrink:0}
 #compare591 .cmp-line{justify-content:space-between}
 #compare591 .cmp-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -31,7 +31,7 @@
 #compare591 output{color:#07738a;float:right}
 #compare591 .cmp-stage{display:grid;place-items:center;padding:18px;background:#e6edf3;min-height:0;grid-template-rows:minmax(0,1fr)}
 #compare591 canvas{display:block;width:100%;height:100%;object-fit:contain}
-@media(max-width:760px){
+@media(max-width:650px){
  #compare591 .cmp-body{grid-template-columns:1fr;grid-template-rows:minmax(0,33dvh) minmax(0,1fr)}
  #compare591 .cmp-stage{grid-row:1;padding:8px}
  #compare591 header,#compare591 footer{padding:8px 12px}
@@ -39,8 +39,8 @@
  #compare591 .cmp-settings{padding:12px}
  #compare591 textarea{font-size:16px}
 }
-@media(max-height:520px){
- #compare591 .cmp-body{grid-template-columns:minmax(265px,45%) 1fr;grid-template-rows:minmax(0,1fr)}
+@media(max-height:520px) and (max-width:650px){
+ #compare591 .cmp-body{grid-template-columns:minmax(0,55%) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
  #compare591 .cmp-stage{grid-row:auto}
  #compare591 header,#compare591 footer{padding:4px 10px}
 }

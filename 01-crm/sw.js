@@ -1,7 +1,7 @@
-var CACHE_NAME = 'crm-v20261230zone2';
+var CACHE_NAME = 'crm-v20261230zone3';
 var URLS_TO_CACHE = [
   './image-591.js?v=20261230zone2',
-  './image-591.css?v=20261230zone2',
+  './image-591.css?v=20261230zone3',
   './crm-data.js?v=20261230maint1',
   './crm-period.js?v=20261230maint1',
   './crm-privacy.js?v=20261230maint1',
@@ -48,7 +48,7 @@ var URLS_TO_CACHE = [
   './buyer-schedule.js?v=20261230flow1',
   './buyer-match.js?v=20261230compat1',
   './ui-foundation.css?v=20261005audit210',
-  './responsive-layout.css?v=20261202income1',
+  './responsive-layout.css?v=20261230zone3',
   './detail-properties.js?v=20261230maint1',
   './edit-layout.js?v=20261230maint1',
   './deal-metrics.js?v=20261230data1',
@@ -66,7 +66,7 @@ var URLS_TO_CACHE = [
   './image-ai-licenses.txt',
   './image-enhance.js?v=20261005audit210',
   './image-composer.js?v=20261230zone2',
-  './image-composer.css?v=20261230text1',
+  './image-composer.css?v=20261230zone3',
   './area-editor.js?v=20261118tabs401',
   './area-editor.css?v=20261005audit210',
   './transcript-parser.js?v=20260917audit1',

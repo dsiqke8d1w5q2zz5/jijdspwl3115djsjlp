@@ -8,6 +8,12 @@ p.on('pageerror',e=>errors.push(e.message));
 await p.route(/^https?:/,r=>r.abort());await p.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href);
 const open=async()=>{await p.evaluate(()=>openImgTool());await p.locator('#ic591').click()};
 await open();
+for(const w of (width===1440?[1920,1024,820,1440]:[640,390])){
+ await p.setViewportSize({width:w,height:w===1920?1080:900});
+ const box=selector=>p.locator(selector).boundingBox();
+ assert.deepEqual(await box('#compare591'),await box('.ic-dialog'));
+ if(w>650)assert.equal((await box('.cmp-settings')).width,(await box('.ic-controls')).width);
+}
 const q=s=>p.locator('#compare591 '+s),btn=k=>q('[data-action='+k+']'),field=k=>q('[name='+k+']');
 assert(await btn('download').isDisabled());
 const real=process.env.CMP_REAL;
