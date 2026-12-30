@@ -8650,7 +8650,7 @@ function renderTodoGroups(list) {
             : '<span class="dash-item-name" style="cursor:pointer" onclick="event.stopPropagation();showDet(\''+esc(t.clientId)+'\')">'+esc(t.clientName)+'</span>';
         var editBtn = '<button class="btn-ic" onclick="event.stopPropagation();editTodo(\''+esc(t.id)+'\')" title="編輯" style="font-size:13px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
         var delBtn = '<button class="btn-ic" onclick="event.stopPropagation();deleteTodo(\''+esc(t.id)+'\')" title="刪除" style="font-size:13px;padding:2px 4px"><i class="ti ti-trash" style="color:#DC2626"></i></button>';
-        var toSchedBtn = '<button class="btn-ic" onclick="event.stopPropagation();todoToSchedule(\''+esc(t.id)+'\')" title="轉行程" aria-label="轉行程" style="font-size:13px;padding:2px 4px"><span aria-hidden="true" style="color:#2563EB;font-size:20px;line-height:1">⇄</span></button>';
+        var toSchedBtn = '<button class="btn-ic" data-source-todo="'+esc(t.id)+'" data-source-owner="'+esc(t.personal?'_personalSchedules':t.clientId)+'" onclick="event.stopPropagation();todoToSchedule(this.dataset.sourceTodo,this.dataset.sourceOwner)" title="轉行程" aria-label="轉行程" style="font-size:13px;padding:2px 4px"><span aria-hidden="true" style="color:#2563EB;font-size:20px;line-height:1">⇄</span></button>';
         var doneBtn = '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completeTodo(\''+esc(t.id)+'\')" title="完成" style="font-size:13px;padding:2px 4px"><span aria-hidden="true">✓</span></button>';
         return '<div class="dash-item dash-clickedit dash-todo-item" style="flex-direction:column;align-items:stretch;gap:2px" onclick="editTodo(\''+esc(t.id)+'\')">' +
             '<div class="dash-todo-heading" style="display:flex;align-items:center;gap:8px;width:100%">' +
@@ -8861,10 +8861,39 @@ function deleteTodo(todoId) {
 }
 
 // 待辦轉近期行程：彈窗輸入日期時間
-function todoToSchedule(todoId) {
-    var all = _getAllTodos();
-    var t = all.find(function(x){ return x.id === todoId; });
-    if (!t) return;
+// 轉換前再次查找原待辦，避免同步後沿用過期內容或誤刪其他客戶的待辦。
+function resolveTodoConversion(todoId,ownerId,version) {
+    const matches=[];
+    for(const owner of DB){
+        if(ownerId!==undefined&&owner.id!==ownerId)continue;
+        if(owner._deleted||owner.archived||(owner._system&&owner.id!=='_personalSchedules'))continue;
+        for(const todo of owner.todos||[]){
+            if(todo.id===todoId)matches.push({owner,todo});
+        }
+    }
+    if(!todoId||matches.length!==1||matches[0].todo._deleted||isAutomaticSearchReminder(matches[0].todo)){
+        showToast('待辦可能已轉換、移除或無法辨識，未新增行程。請核對最新清單','warn',7000);
+        return null;
+    }
+    const {owner,todo}=matches[0];
+    if(version!==undefined&&actionRecordVersion(todo)!==version){
+        showToast('待辦內容已更新，請重新開啟核對後再轉換','warn',7000);
+        return null;
+    }
+    // 同一待辦在兩台裝置分別轉換時，沿用相同識別碼供行程同步合併。
+    const id='s_todo_'+encodeURIComponent(JSON.stringify([owner.id,todoId])).replace(/'/g,'%27');
+    if(owner.schedules?.some(row=>row.id===id)){
+        showToast('這筆待辦已轉過行程，請核對行程清單','warn',7000);
+        return null;
+    }
+    return {owner,todo,id};
+}
+function todoToSchedule(todoId,ownerId) {
+    const source=resolveTodoConversion(todoId,ownerId);
+    if(!source)return;
+    const sourceId=source.owner.id;
+    const version=actionRecordVersion(source.todo);
+    const t={clientName:sourceId==='_personalSchedules'?'個人':source.owner.name,memo:source.todo.memo||''};
     var overlay = document.createElement('div');
     overlay.className = 'fill-overlay';
     var box = document.createElement('div');
@@ -8882,22 +8911,20 @@ function todoToSchedule(todoId) {
         '</div>';
     overlay.appendChild(box);
     document.body.appendChild(overlay);
-    document.getElementById('td2s-save').onclick = function() {
-        var date = rocToISO(document.getElementById('td2s-date').value);
-        var time = document.getElementById('td2s-time').value;
+    box.querySelector('#td2s-save').onclick = function() {
+        if(!overlay.isConnected)return;
+        const date=rocToISO(box.querySelector('#td2s-date').value);
+        const time=box.querySelector('#td2s-time').value;
         if (!date) { showToast('請選擇日期', 'warn'); return; }
-        _removeTodoById(todoId);
-        if (t.personal) {
-            var arr = _getPS();
-            arr.push({ id:_newSchedId(), date:date, time:time, propertyRef:t.propertyRef, schedType:t.schedType, memo:t.memo, updatedAt:_nowISO() });
-            if(!_savePS(arr))return false;
-        } else {
-            var c = DB.find(function(x){ return x.id === t.clientId; });
-            if (!c) { showToast('客戶不存在', 'error'); return; }
-            if (!c.schedules) c.schedules = [];
-            c.schedules.push({ id:_newSchedId(), date:date, time:time, propertyRef:t.propertyRef, schedType:t.schedType, memo:t.memo, updatedAt:_nowISO() });
-            if(!commitCustomerAction(true))return false;
-        }
+        const current=resolveTodoConversion(todoId,sourceId,version);
+        if(!current)return;
+        const {owner,todo,id}=current;
+        const now=_nowISO();
+        if(!owner.schedules)owner.schedules=[];
+        owner.schedules.push({id,date,time,propertyRef:todo.propertyRef,schedType:todo.schedType,memo:todo.memo||'',updatedAt:now});
+        todo._deleted=true;
+        todo.updatedAt=now;
+        if(!commitCustomerAction(true))return false;
         overlay.remove();
         render();
         showToast('已轉為行程', 'ok');
@@ -8974,12 +9001,12 @@ function showDoneTodos() {
 }
 
 // 只保存畫面當下的識別碼與內容，確認操作時再讀最新資料。
-function doneVersion(item) {
+function actionRecordVersion(item) {
     return _crmCanonical(JSON.parse(JSON.stringify(item)));
 }
 function bindDoneActions(container,items,key) {
     const schedules=key==='doneSchedules';
-    const snapshots=new Map(items.map(row=>[String(row.id),{id:row.id,version:doneVersion(row)}]));
+    const snapshots=new Map(items.map(row=>[String(row.id),{id:row.id,version:actionRecordVersion(row)}]));
     container.querySelectorAll('[data-done-action]').forEach(button=>{
         const action=button.dataset.doneAction;
         const snapshot=snapshots.get(button.dataset.doneId);
@@ -8997,7 +9024,7 @@ function applyDoneAction(container,key,action,snapshot) {
     const matches=(records?.[key]||[]).filter(row=>row.id===snapshot?.id);
     const item=matches[0];
     if(!snapshot?.id||matches.length!==1||item._deleted||
-       doneVersion(item)!==snapshot.version){
+       actionRecordVersion(item)!==snapshot.version){
         showToast('完成紀錄已變更或無法辨識，請重新開啟清單核對','warn',7000);
         return;
     }
