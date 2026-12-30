@@ -5012,7 +5012,7 @@ function renderCard(c) {
                 if (_schedFilter && s.schedType && s.schedType !== _schedFilter) return false;
                 return true;
             }).sort(function(a,b){ return (a.date+(a.time||'')).localeCompare(b.date+(b.time||'')); })[0];
-            if (_nextSched) { var _rIcon = _nextSched.recurrence ? ' <i class="ti ti-repeat" style="font-size:11px;color:#0E7490" title="'+esc(recurLabel(_nextSched.recurrence))+'"></i>' : ''; _schedHtml = `<button type="button" class="card-schedule-edit" data-client-id="${esc(c.id)}" data-schedule-index="${c.schedules.indexOf(_nextSched)}" title="編輯這筆行程" style="border:0;background:none;padding:0;width:100%;text-align:left;font-family:inherit;cursor:pointer;margin-bottom:4px;font-size:13px;line-height:1.4;display:flex;gap:6px"><span style="color:var(--muted);flex-shrink:0">行程</span><div><span style="color:#1E40AF;font-weight:700">${esc(isoToMDW(_nextSched.date))}${_nextSched.time?' '+_nextSched.time:''}${_rIcon}</span>${_nextSched.memo?'<div style="color:#1E40AF;word-break:break-word">'+esc(_nextSched.memo)+'</div>':''}</div></button>`; }
+            if (_nextSched) { var _rIcon = _nextSched.recurrence ? ' <i class="ti ti-repeat" style="font-size:11px;color:#0E7490" title="'+esc(recurLabel(_nextSched.recurrence))+'"></i>' : ''; _schedHtml = `<button type="button" class="card-schedule-edit" data-client-id="${esc(c.id)}" data-schedule-id="${esc(_nextSched.id||'')}" title="編輯這筆行程" style="border:0;background:none;padding:0;width:100%;text-align:left;font-family:inherit;cursor:pointer;margin-bottom:4px;font-size:13px;line-height:1.4;display:flex;gap:6px"><span style="color:var(--muted);flex-shrink:0">行程</span><div><span style="color:#1E40AF;font-weight:700">${esc(isoToMDW(_nextSched.date))}${_nextSched.time?' '+_nextSched.time:''}${_rIcon}</span>${_nextSched.memo?'<div style="color:#1E40AF;word-break:break-word">'+esc(_nextSched.memo)+'</div>':''}</div></button>`; }
         }
         if (showType==='經營買方') {
             // 選擇要顯示的需求：有篩選時顯示符合的需求，否則顯示第一組
@@ -8205,9 +8205,34 @@ function clearSchedules() { document.getElementById('scheduleList').innerHTML = 
 <!-- ============================================================ -->
 <script>
 // ── 卡片一鍵預排行程 ──
-function quickSchedule(clientId, prefillDate, prefillTime, prefillMemo, prefillType, prefillRecur, prefillIndex, inlineMount) {
-    var c = DB.find(function(x){ return x.id === clientId; });
+// 開啟時和送出時都按所屬客戶及行程 ID 核對，清單順序可變。
+function resolveScheduleEdit(ownerId,id,expected) {
+    const owner=DB.find(c=>c.id===ownerId&&!c._deleted);
+    const matches=id ? (owner?.schedules||[]).filter(row=>row.id===id) : [];
+    if(matches.length!==1||matches[0]._deleted){
+        showToast('找不到唯一的原行程，請重新開啟清單確認','warn',7000);
+        return null;
+    }
+    if(expected!==undefined&&_crmCanonical(matches[0])!==expected){
+        showToast('行程已更新，尚未儲存。請先複製輸入內容，再重新開啟核對','warn',9000);
+        return null;
+    }
+    return matches[0];
+}
+function quickSchedule(clientId, prefillDate, prefillTime, prefillMemo, prefillType, prefillRecur, scheduleId, inlineMount) {
+    var c = DB.find(x=>x.id===clientId&&!x._deleted);
     if (!c) return;
+    const editingSchedule=!!(prefillDate||scheduleId);
+    const _originalSched=editingSchedule?resolveScheduleEdit(clientId,scheduleId):null;
+    if(editingSchedule&&!_originalSched)return;
+    const originalVersion=_crmCanonical(_originalSched);
+    if(_originalSched){
+        prefillDate=_originalSched.date;
+        prefillTime=_originalSched.time||'';
+        prefillMemo=_originalSched.memo||'';
+        prefillType=_originalSched.schedType||'';
+        prefillRecur=_originalSched.recurrence||'';
+    }
     var _qsTypeVal = prefillType || (curFilter && curFilter !== 'all' ? curFilter : '');
     var _allOpts = [['經營買方','買方'],['庫存屋主','庫存'],['房東','房東'],['租客','租客'],['成交客戶','成交'],['商機募集','商機']];
     var _cTypes = (c.types && c.types.length) ? c.types : (c.type ? [c.type] : []);
@@ -8240,7 +8265,7 @@ function quickSchedule(clientId, prefillDate, prefillTime, prefillMemo, prefillT
     box.querySelectorAll('[id]').forEach(function(el){el.dataset.quickField=el.id;if(inlineMount)el.id='det-'+el.id;});
     if(inlineMount)overlay.classList.add('det-inline-overlay');
     (inlineMount||document.body).appendChild(overlay);
-    var _originalSched = prefillDate ? (c.schedules||[]).find(function(item,i){return !item._deleted&&(prefillIndex!==undefined?i===prefillIndex:item.date===prefillDate&&(item.time||'')===(prefillTime||''));}) : null;
+    if(editingSchedule)overlay.resolveSchedule=()=>resolveScheduleEdit(clientId,scheduleId,originalVersion);
     var _propertyPicker=mountScheduleProperty(box,box.querySelector('[data-quick-field="qs-type"]'),c,_originalSched&&_originalSched.propertyRef,!!prefillDate,false);
     var _associationLine=_propertyPicker.parentElement,_dateLine=_associationLine.parentElement;
     _dateLine.classList.add('schedule-date-line');_dateLine.before(_associationLine);
@@ -8270,23 +8295,14 @@ function quickSchedule(clientId, prefillDate, prefillTime, prefillMemo, prefillT
         if (!c.schedules) c.schedules = [];
         var _qsTypeEl = box.querySelector('[data-quick-field=\"qs-type\"]'); var _qsType = _qsTypeEl ? _qsTypeEl.value : '';
         var _qsRecurEl = box.querySelector('[data-quick-field=\"qs-recur\"]'); var _qsRecur = _qsRecurEl ? _qsRecurEl.value : '';
-        // 編輯模式：找到原筆直接更新（保留 id，避免合併去重時把活版誤判為已刪）
-        var _updated = false;
-        if (prefillDate) {
-            for (var _i = 0; _i < c.schedules.length; _i++) {
-                var _s = c.schedules[_i];
-                if (!_s._deleted && (prefillIndex !== undefined ? _i === prefillIndex : _s.date === prefillDate && (_s.time||'') === (prefillTime||''))) {
-                    if(ScheduleReminders.read(box)&&(!_s.remind||_s.date!==date||_s.time!==time))_s.reminderSetAt=_nowISO();
-                    _s.remind=ScheduleReminders.read(box);
-                    _s.date = date; _s.time = time; _s.memo = memo; _s.schedType = _qsType; _s.propertyRef=readScheduleProperty(box);
-                    if (_qsRecur) _s.recurrence = _qsRecur; else delete _s.recurrence;
-                    _s.updatedAt = _nowISO();
-                    _updated = true;
-                    break;
-                }
-            }
-        }
-        if (!_updated) {
+        if (editingSchedule) {
+            const row=overlay.resolveSchedule();
+            if(!row)return;
+            const remind=ScheduleReminders.read(box);
+            if(remind&&(!row.remind||row.date!==date||row.time!==time))row.reminderSetAt=_nowISO();
+            Object.assign(row,{remind,date,time,memo,schedType:_qsType,propertyRef:readScheduleProperty(box),updatedAt:_nowISO()});
+            if (_qsRecur) row.recurrence=_qsRecur; else delete row.recurrence;
+        } else {
             var _qsObj = { remind:ScheduleReminders.read(box), reminderSetAt:_nowISO(), propertyRef:readScheduleProperty(box), id:_newSchedId(), date:date, time:time, memo:memo, schedType:_qsType, updatedAt:_nowISO() };
             if (_qsRecur) _qsObj.recurrence = _qsRecur;
             c.schedules.push(_qsObj);
@@ -8489,12 +8505,8 @@ function deleteContactLog(clientId, idx) {
 }
 
 function editDashSchedule(clientId, date, time, scheduleId) {
-    var c = DB.find(function(x){ return x.id === clientId; });
-    if (!c || !c.schedules) return;
-    var s = c.schedules.find(function(s) {
-        return !s._deleted && (scheduleId ? s.id === scheduleId : s.date === date && (s.time||'') === (time||''));
-    });
-    quickSchedule(clientId, date, time, s ? s.memo : '', s ? s.schedType||'' : '', s ? s.recurrence||'' : '', s ? c.schedules.indexOf(s) : undefined);
+    if(!scheduleId)return showToast('缺少行程識別碼，請重新開啟清單','warn');
+    return quickSchedule(clientId,date,time,undefined,undefined,undefined,scheduleId);
 }
 
 // ── 個人行程 ──
@@ -8503,6 +8515,7 @@ function _getPSRecord() {
     if (!rec) {
         // 從 localStorage 遷移舊資料
         var old; try { old = JSON.parse(localStorage.getItem('_personalSchedules') || '[]'); } catch(e) { old = []; }
+        old.forEach(s=>{if(!s.id)s.id=legacyScheduleId(s,false);});
         rec = { id:'_personalSchedules', _system:true, schedules:old };
         DB.push(rec);
         if (old.length && !persist()) { DB.pop(); showToast("舊行程尚未存入，請釋放空間後重試","error"); return rec; }
@@ -8973,10 +8986,9 @@ function _deleteDoneTodo(idx) {
 
 function addPersonalSchedule(editId) {
     var editing = editId !== undefined && editId !== null && editId !== '';
-    var _arrForEdit = _getPS();
-    var prefillIdx = editing ? _arrForEdit.findIndex(function(s){ return s.id === editId && !s._deleted; }) : -1;
-    if (editing && prefillIdx < 0) { editing = false; }
-    var ps = editing ? _arrForEdit[prefillIdx] || {} : {};
+    var ps=editing?resolveScheduleEdit('_personalSchedules',editId):{};
+    if(!ps)return;
+    const originalVersion=_crmCanonical(ps);
     var overlay = document.createElement('div');
     overlay.className = 'fill-overlay';
     var box = document.createElement('div');
@@ -9099,10 +9111,10 @@ function addPersonalSchedule(editId) {
         if (_psType) _psObj.schedType = _psType; else delete _psObj.schedType;
 
         if (editing) {
-            var arr = _getPS();
-            var _old = arr[prefillIdx];
-            _psObj.id = (_old && _old.id) ? _old.id : _newSchedId();
-            arr[prefillIdx] = _psObj;
+            const current=resolveScheduleEdit('_personalSchedules',editId,originalVersion);
+            if(!current)return;
+            const arr=_getPS();
+            arr[arr.indexOf(current)]={..._psObj,id:editId};
             if(!_savePS(arr))return false;
         } else {
             var clientId = document.getElementById('ps-client-id').value;
@@ -9138,7 +9150,7 @@ function addPersonalSchedule(editId) {
     }
 }
 
-function editPersonalSchedule(id) { addPersonalSchedule(id); }
+function editPersonalSchedule(id) { if(!id)return showToast('缺少行程識別碼，請重新開啟清單','warn'); addPersonalSchedule(id); }
 
 function completePersonalSchedule(id) {
     var _arr = _getPS();
@@ -14350,7 +14362,7 @@ function deleteMktTemplate(idx) {
 <script src="image-composer.js?v=20261005audit210"></script>
 <script src="area-editor.js?v=20261118tabs401"></script>
 <script src="sync-notice.js?v=20261005audit210"></script>
-<script src="detail-properties.js?v=20261226dates1"></script>
+<script src="detail-properties.js?v=20261230schedule2"></script>
 <script src="edit-layout.js?v=20261118tabs401"></script>
 <script src="performance-filter.js?v=20261128perf5"></script>
 <script src="deal-metrics.js?v=20261230park1"></script>
