@@ -7723,7 +7723,7 @@ function calcNextRecurDate(dateStr, rule, monthlyDay, monthlyNth) {
         } else if (unit === 'm') {
             return nextMonthlyDate(d,num,parts[1]?Number(parts[1]):(monthlyDay??d.getDate()));
         } else if (unit === 'y') {
-            d.setFullYear(d.getFullYear() + num);
+            return nextMonthlyDate(d,12*num,monthlyDay??d.getDate());
         } else {
             return null;
         }
@@ -7747,8 +7747,7 @@ function calcNextRecurDate(dateStr, rule, monthlyDay, monthlyNth) {
         case 'monthly_weekday':
             return nextMonthlyWeekday(d,1,monthlyNth??Math.ceil(d.getDate()/7),d.getDay());
         case 'yearly':
-            d.setFullYear(d.getFullYear() + 1);
-            break;
+            return nextMonthlyDate(d,12,monthlyDay??d.getDate());
         default:
             return null;
     }
@@ -8457,8 +8456,8 @@ function applyScheduleAction(action,owner,row,editedMemo) {
         if(!owner.todos)owner.todos=[];
         owner.todos.push({id:_newTodoId(),propertyRef,schedType,memo,addedAt:now,updatedAt:now});
     }else if(action==='complete'&&recurrence){
-        // 每月同日沿用最初指定日，短月只調整當次日期。
-        const monthlyDay=recurrence==='monthly_day'||/^custom:\d+m:?$/.test(recurrence)
+        // 每月、每年同日沿用最初指定日，短月或非閏年只調整當次日期。
+        const monthlyDay=recurrence==='monthly_day'||recurrence==='yearly'||/^custom:\d+(?:m:?|y)$/.test(recurrence)
             ? (row.monthlyDay??Number(date.slice(-2))) : undefined;
         const monthlyNth=recurrence==='monthly_weekday'
             ? (row.monthlyNth??Math.ceil(Number(date.slice(-2))/7)) : undefined;
