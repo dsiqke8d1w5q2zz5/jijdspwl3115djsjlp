@@ -36,6 +36,12 @@ export async function syncClients(env,clients){
   ]);
  }
 }
+// Convert the display date only. Scheduling, revisions and retry keys stay in ISO time.
+export function reminderDate(value){
+ const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+ if(!match||Number(match[1])<=1911)return value;
+ return '民國'+(Number(match[1])-1911)+'/'+match[2]+'/'+match[3];
+}
 export async function sendDue(env,now=Date.now(),send=fetch){
  if(!ready(env))return;
  const {results}=await statement(env,`SELECT r.* FROM reminders r LEFT JOIN deliveries d ON d.event=r.id||':start:'||json_extract(r.payload,'$.start') OR d.event=r.id||':'||r.due
@@ -50,7 +56,7 @@ export async function sendDue(env,now=Date.now(),send=fetch){
   if(!current){await statement(env,'UPDATE deliveries SET lease=0 WHERE event=?',event).run();continue;}
   const d=await statement(env,'SELECT retry_key,attempts FROM deliveries WHERE event=?',event).first();
   const item=JSON.parse(current.payload);
-  const text=['🔔 行程提醒',item.date+' '+(item.time||'全天'),item.title,item.property,item.memo].filter(Boolean).join('\n');
+  const text=['🔔 行程提醒',reminderDate(item.date)+' '+(item.time||'全天'),item.title,item.property,item.memo].filter(Boolean).join('\n');
   // LINE supports up to five text messages, each at most 5,000 characters.
   const messages=[];for(let n=0;n<text.length;n+=4900)messages.push({type:'text',text:text.slice(n,n+4900)});
   if(messages.length>5){await statement(env,"UPDATE deliveries SET state='failed',last_status=413,lease=0 WHERE event=?",event).run();continue;}

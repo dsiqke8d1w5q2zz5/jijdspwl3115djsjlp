@@ -39,7 +39,7 @@ if(publishing||process.argv.includes('--publish-check')){
  const changes=git('diff','--name-only',base,'HEAD','--relative','--','.').split('\n').filter(Boolean);
  assert.ok(changes.length);
  for(const file of changes){
-    assert.ok(assets.has(file)||/^tests\/[\w.-]+\.cjs$/.test(file)||['sw.js','package.json','pnpm-lock.yaml','.gitignore'].includes(file),'Review unexpected file '+file);
+    assert.ok(assets.has(file)||/^tests\/[\w.-]+\.cjs$/.test(file)||['tools/line-reminders/worker.mjs','tests/reminders.worker.mjs','sw.js','package.json','pnpm-lock.yaml','.gitignore'].includes(file),'Review unexpected file '+file);
     if(/\.(js|css)$/.test(file)&&file!=='sw.js')assert.equal(assets.get(file),file+'?v='+version,'Bump asset '+file);
  }
  if(changes.some(f=>assets.has(f)))assert.ok(!git('show',base+':01-crm/sw.js').includes("CACHE_NAME = 'crm-v"+version+"'"),'Bump cache version');
@@ -47,8 +47,8 @@ if(publishing||process.argv.includes('--publish-check')){
 }
 console.log('PASS',version,assets.size,'local cache assets and script syntax');
 if(!publishing&&process.argv.includes('--assets'))process.exit(0);
-for(const name of ['crm-contract.test','buyer-parking-types.test','buyer-schedule.test','schedule-sync.test','customer-storage-blocks.browser','crm-release.browser','image-fit.browser','edit-layout.browser','performance-intermediary.browser','performance-multiple-intermediaries.browser']){
- const run=spawnSync(process.execPath,[path.join(__dirname,name+'.cjs')],{cwd:path.dirname(root),stdio:'inherit',timeout:90000,env:{...process.env,PLAYWRIGHT_MODULE:'playwright'}});
+for(const name of ['reminders.worker.mjs','crm-contract.test','buyer-parking-types.test','buyer-schedule.test','schedule-sync.test','customer-storage-blocks.browser','crm-release.browser','image-fit.browser','edit-layout.browser','performance-intermediary.browser','performance-multiple-intermediaries.browser']){
+ const run=spawnSync(process.execPath,[path.join(__dirname,name.endsWith('.mjs')?name:name+'.cjs')],{cwd:path.dirname(root),stdio:'inherit',timeout:90000,env:{...process.env,PLAYWRIGHT_MODULE:'playwright'}});
  if(run.error)throw run.error;
  if(run.status!==0)process.exit(1);
 }
