@@ -2341,6 +2341,38 @@ function legacyScheduleId(s, done) {
         ref?.propertyKey || ref || null,s.recurrence||'',done?s.doneAt||'':''];
     return 's_legacy_'+_hashStr(_crmCanonical(identity))+(done?'_done':'');
 }
+function scheduleResultId(kind,owner,row){
+    const root=row.seriesRoot||row.id;
+    const step=(Number(row.seriesStep)||0)+1;
+    return kind+'_'+encodeURIComponent(JSON.stringify([owner.id,root,step])).replaceAll("'",'%27');
+}
+function mergeSchedulePair(a,b){
+    const clean=x=>{const {conflictVersions,...rest}=x;return JSON.parse(JSON.stringify(rest));};
+    if(a.updatedAt!==b.updatedAt&&!a.conflictVersions&&!b.conflictVersions)return (a.updatedAt||'')>(b.updatedAt||'')?a:b;
+    const left=clean(a),right=clean(b);
+    const sameTime=(a.updatedAt||'')===(b.updatedAt||'');
+    const winner=!sameTime?((a.updatedAt||'')>(b.updatedAt||'')?left:right):
+        !!a._deleted!==!!b._deleted?(a._deleted?left:right):
+        _crmCanonical(left)>=_crmCanonical(right)?left:right;
+    const versions=[...(a.conflictVersions||[]),...(b.conflictVersions||[])];
+    if(sameTime&&_crmCanonical(left)!==_crmCanonical(right))versions.push(winner===left?right:left);
+    const saved=new Map(versions.map(v=>[_crmCanonical(v),v]));
+    saved.delete(_crmCanonical(winner));
+    return saved.size?{...winner,conflictVersions:[...saved.keys()].sort().map(k=>saved.get(k))}:winner;
+}
+function showScheduleVersions(box,row){
+    if(!row?.conflictVersions?.length)return;
+    const details=document.createElement('details'),title=document.createElement('summary');
+    title.textContent='同步時有不同版本，點此核對（'+row.conflictVersions.length+'）';
+    details.style.cssText='overflow-wrap:anywhere;white-space:pre-wrap;color:#854d0e;grid-column:1/-1';
+    details.append(title);
+    for(const v of row.conflictVersions){
+        const line=document.createElement('p');
+        line.textContent=[v.date,v.time,v.memo,v.propertyRef?.label,v.schedType,recurLabel(v.recurrence),v.remind?'有提醒':'無提醒',v._deleted?'已刪除':''].filter(Boolean).join(' · ');
+        details.append(line);
+    }
+    box.append(details);
+}
 function mergeScheduleRows(local, remote, done=false) {
     const rows=new Map();
     for(const group of [local, remote]) {
@@ -2348,9 +2380,9 @@ function mergeScheduleRows(local, remote, done=false) {
         for(const item of group){
             if(!item)continue;
             const id=item.id||legacyScheduleId(item,done);
-            const old=rows.get(id), time=item.updatedAt||'', oldTime=old?.updatedAt||'';
-            if(!old||time>oldTime||(time===oldTime&&item._deleted&&!old._deleted))
-                rows.set(id,item.id?item:{...item,id});
+            const old=rows.get(id),next=item.id?item:{...item,id};
+            if(old&&JSON.stringify(old)===JSON.stringify(next))continue;
+            rows.set(id,old?mergeSchedulePair(old,next):next);
         }
     }
     return [...rows.values()];
@@ -2863,6 +2895,7 @@ function autoSync(manual) {
         return;
     }
     if (_syncInFlight) return;
+    if (_syncRetryTimer) {clearTimeout(_syncRetryTimer); _syncRetryTimer=null;}
     _syncInFlight = true;
     if (status) status.innerHTML = '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#F59E0B;margin-right:4px;vertical-align:middle"></span>同步中…';
     _crmMarkPending(); // 上傳前先標記，verifySyncResult 成功才清
@@ -2870,7 +2903,7 @@ function autoSync(manual) {
     // （autoFetchCloud 的 _localDirtyUntil 保護會讓一般定時 fetch 跳過，但上傳前這次要 force）
     autoFetchCloud(true, function(ok) {
         if (!ok) { _onSyncFail(status); return; }
-        _autoSyncPush(status);
+        try { _autoSyncPush(status); } catch(e) { _onSyncFail(status); }
     });
 }
 function _autoSyncPush(status) {
@@ -2890,32 +2923,23 @@ function _autoSyncPush(status) {
     // 記下本次預期上傳完成後的雲端筆數（只算真實客戶，與 verifySyncResult 的 cnt 同口徑：
     // 兩邊都排除 __perfRecords/__templates/__signingTemplates/__otherTemplates/__checkIn 標記）
     _expectedCloudCount = syncData.filter(function(c){ return !c.__perfRecords && !c.__templates && !c.__signingTemplates && !c.__otherTemplates && !c.__checkIn; }).length;
-    // 方式1: fetch（最可靠，有回傳結果）
-    if (window.fetch) {
-        fetch(CLOUD_URL, { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'payload='+encodeURIComponent(payload), mode:'no-cors' })
-        .then(function() { setTimeout(function(){ verifySyncResult(status); }, 8000); })
-        .catch(function() { syncViaIframe(payload, status); });
-        return;
+    // POST 回覆不明時先比對雲端，不直接再送一份。
+    let settled=false;
+    const controller=typeof AbortController==='function'?new AbortController():null;
+    function verifyOnce(){
+        if(settled)return;
+        settled=true;
+        clearTimeout(timer);
+        setTimeout(()=>verifySyncResult(status),8000);
     }
-    // 方式2: sendBeacon（payload < 50KB 才用，避免靜默失敗；用 Blob 測真實 byte 大小）
-    var encoded = new URLSearchParams({payload: payload});
-    var encodedStr = encoded.toString();
-    var byteLen = (typeof Blob === 'function') ? new Blob([encodedStr]).size : encodedStr.length * 3;
-    if (navigator.sendBeacon && byteLen < 50000) {
-        var sent = navigator.sendBeacon(CLOUD_URL, encoded);
-        if (sent) {
-            setTimeout(function() { verifySyncResult(status); }, 8000);
-            return;
-        }
+    const timer=setTimeout(()=>{controller?.abort();verifyOnce();},45000);
+    if(window.fetch){
+        Promise.resolve().then(()=>fetch(CLOUD_URL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+            body:'payload='+encodeURIComponent(payload),mode:'no-cors',signal:controller?.signal}))
+            .then(verifyOnce,verifyOnce);
+    }else{
+        syncViaIframe(payload,verifyOnce);
     }
-    // 方式3: iframe fallback
-    syncViaIframe(payload, status);
-    // Fallback timeout
-    setTimeout(function() {
-        if (status && status.textContent === '同步中…') {
-            _onSyncFail(status);
-        }
-    }, 30000);
 }
 
 function verifySyncResult(status) {
@@ -2990,37 +3014,21 @@ function _onSyncFail(status) {
     _syncNoticeManual = false;
     showToast('雲端同步失敗', 'warn', 3000);
 }
-function syncViaIframe(payload, status) {
-    var iframe = document.createElement('iframe');
-    iframe.name = 'sync_' + Date.now();
-    iframe.style.display = 'none';
-    document.body.appendChild(iframe);
-    var form = document.createElement('form');
-    form.method = 'POST';
-    form.action = CLOUD_URL;
-    form.target = iframe.name;
-    form.enctype = 'application/x-www-form-urlencoded';
-    var input = document.createElement('textarea');
-    input.name = 'payload';
-    input.value = payload;
-    input.style.display = 'none';
-    form.appendChild(input);
-    document.body.appendChild(form);
-    function cleanup() {
-        setTimeout(function() {
-            try { document.body.removeChild(iframe); } catch(e){}
-            try { document.body.removeChild(form); } catch(e){}
-        }, 2000);
-    }
-    iframe.onload = function() {
-        setTimeout(function() { verifySyncResult(status); }, 3000);
-        cleanup();
+function syncViaIframe(payload,verifyOnce) {
+    const frame=document.createElement('iframe'),form=document.createElement('form');
+    frame.name='sync_'+Date.now();
+    frame.hidden=form.hidden=true;
+    form.method='POST';form.action=CLOUD_URL;form.target=frame.name;
+    const input=document.createElement('textarea');
+    input.name='payload';input.value=payload;form.append(input);
+    document.body.append(frame,form);
+    const cleanup=()=>{frame.remove();form.remove();};
+    const stop=setTimeout(cleanup,45000);
+    frame.onload=frame.onerror=()=>{
+        try{if(frame.contentWindow?.location.href==='about:blank')return;}catch(e){}
+        clearTimeout(stop);cleanup();verifyOnce();
     };
-    iframe.onerror = function() {
-        _onSyncFail(status);
-        cleanup();
-    };
-    form.submit();
+    try{form.submit();}catch(e){cleanup();clearTimeout(stop);verifyOnce();}
 }
 
 // 網路恢復 → 自動補傳待同步資料（回到頁面的邏輯併入下方 visibilitychange）
@@ -3085,7 +3093,36 @@ function mergePropertyFolders(target,source) {
         }
     }
 }
+var crmReadSequence=0, crmLastAppliedRead=0;
+function mergeReportEvents(local=[],remote=[]){
+    const map=new Map();
+    for(const item of [...(local||[]),...(remote||[])]){
+        if(!item)continue;
+        const key=item.id||_crmCanonical(item),other=map.get(key);
+        if(!other){map.set(key,item);continue;}
+        const newer=(item.updatedAt||'')!==(other.updatedAt||'')?(item.updatedAt||'')>(other.updatedAt||''):_crmCanonical(item)>_crmCanonical(other);
+        const [a,b]=newer?[other,item]:[item,other],row={...b};
+        for(const field of ['marketEvents','matchEvents','matchPriority']){
+            if(a[field]||b[field])row[field]={...a[field],...b[field]};
+        }
+        if(row.matchEvents){
+            const refs=new Map();
+            for(const src of [a,b])for(const r of [...(src.matchDemandRefs||[]),src.propertyRef]){
+                if(r)refs.set(r.propertyKey||r.fingerprint||_crmCanonical(r),r);
+            }
+            row.matchDemandRefs=[...refs.keys()].sort().map(k=>refs.get(k));
+            if(refs.size===1)row.propertyRef=row.matchDemandRefs[0];
+            else if(refs.size>1)delete row.propertyRef;
+            const kinds=new Set(Object.values(row.matchEvents));
+            const labels=['New','部分新上市','疑似重刊','重新上架','Down'].filter(x=>kinds.has(x)).map(x=>({New:'首次收錄',部分新上市:'新增刊登',Down:'降價'})[x]||x);
+            if(labels.length)row.memo='有 '+labels.join('、')+' 物件';
+        }
+        map.set(key,row);
+    }
+    return [...map.values()];
+}
 function autoFetchCloud(force, onDone) {
+    const readId=++crmReadSequence;
     var _doneCalled = false;
     function _fetchFailed(reason) {
         CRMErrors.record('雲端讀取',reason||'連線失敗');
@@ -3103,6 +3140,7 @@ function autoFetchCloud(force, onDone) {
         delete window[cbName];
         if (script.parentNode) script.parentNode.removeChild(script);
         try {
+            if(readId<crmLastAppliedRead){ _fireDone(false); return; }
             var cloudData = null, cloudPerf = null;
             if (Array.isArray(data)) {
                 cloudData = data;
@@ -3239,10 +3277,9 @@ function autoFetchCloud(force, onDone) {
                     }
                     // 一般客戶：對 schedules / todos 做子陣列合併（保留雙方較新的變更）
                     base.schedules = mergeScheduleRows(local.schedules, cc.schedules);
-                    base.searchReportEvents = _mergeItemArr(local.searchReportEvents, cc.searchReportEvents).map(function(row){
-                        var a=(local.searchReportEvents||[]).find(function(x){return x.id===row.id;})||{}, b=(cc.searchReportEvents||[]).find(function(x){return x.id===row.id;})||{};
-                        return {...row,marketEvents:{...a.marketEvents,...b.marketEvents},matchEvents:{...a.matchEvents,...b.matchEvents}};
-                    });
+                    base.searchReportEvents = mergeReportEvents(local.searchReportEvents,cc.searchReportEvents);
+                    const byId=(a,b)=>String(a.id).localeCompare(String(b.id));
+                    if(_crmCanonical(base.searchReportEvents.slice().sort(byId))!==_crmCanonical([...(cc.searchReportEvents||[])].sort(byId)))needsCustomerUpload=true;
                     base.todos = _mergeItemArr(local.todos, cc.todos);
                     if(useCloud) mergePropertyFolders(base,local);
                     ['bDriveUrl','cDriveUrl','dDriveUrl'].forEach(function(k) {
@@ -3303,6 +3340,7 @@ function autoFetchCloud(force, onDone) {
                 if (status && CRMCustomerStorage.failed) status.textContent='最新資料已載入，但未存入手機；請先匯出備份';
                 else if (status && _crmHasPending()) status.textContent = '資料已讀取，本機變更待上傳確認…';
                 else if (status) status.innerHTML = '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#22C55E;margin-right:4px;vertical-align:middle"></span>已同步 ' + new Date().toLocaleTimeString('zh-TW') + '（' + DB.filter(function(c){return !c._system;}).length + '筆）';
+            crmLastAppliedRead=readId;
             _fireDone(!CRMCustomerStorage.failed);
         } catch(e) { CRMErrors.record('雲端資料解析',e); console.error('雲端同步解析失敗:', e); _fireDone(false); }
     };
@@ -3435,15 +3473,22 @@ function isoToMDW(isoStr, showYear) {
 }
 // 民國文字 → ISO
 function rocToISO(rocStr) {
-    if (!rocStr) return '';
-    var s = rocStr.replace(/[－—\-\/\.]/g, '/').trim();
-    var parts = s.split('/');
-    if (parts.length !== 3) return '';
-    var y = parseInt(parts[0]);
-    if (y < 200) y += 1911; // 民國年
-    var mm = String(parseInt(parts[1])).padStart(2,'0');
-    var dd = String(parseInt(parts[2])).padStart(2,'0');
-    return y + '-' + mm + '-' + dd;
+    const m=String(rocStr||'').trim().replace(/[－—.\-]/g,'/').match(/^(\d{1,4})\/(\d{1,2})\/(\d{1,2})$/);
+    if(!m||Number(m[1])===0)return '';
+    const year=Number(m[1])+(m[1].length<4?1911:0),month=Number(m[2]),day=Number(m[3]);
+    if(year<1000||month<1||month>12||day<1||day>new Date(Date.UTC(year,month,0)).getUTCDate())return '';
+    return year+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+}
+function checkFormDates(root){
+    for(const input of root.querySelectorAll('.roc-date-wrap input:not([type=hidden]),input.deal-date')){
+        if(input.disabled||!input.value.trim()||rocToISO(input.value))continue;
+        const label=input.closest('.fg,label')?.querySelector('label,span')?.textContent?.trim().slice(0,12)||'日期';
+        showToast(label+'「'+input.value.slice(0,18)+'」無效，請確認年月日','warn',6500);
+        input.setAttribute('aria-invalid','true');
+        input.addEventListener('input',()=>input.removeAttribute('aria-invalid'),{once:true});
+        input.focus();return false;
+    }
+    return true;
 }
 // 日期自動格式化：支援西元/民國純數字輸入
 function autoFormatDate(el) {
@@ -3452,8 +3497,8 @@ function autoFormatDate(el) {
     // 已有分隔符的不處理
     if (/[\/\-\.]/.test(v)) return;
     // 純數字處理
-    var digits = v.replace(/[^0-9]/g, '');
-    if (!digits) return;
+    if(!/^\d+$/.test(v))return;
+    var digits=v;
     var y, m, d;
     if (digits.length === 8 && parseInt(digits.slice(0,4)) > 1900) {
         // 西元8碼：19850630 → 74/06/30
@@ -6503,6 +6548,7 @@ function renewSpContract(btn) {
     var endInput = block.querySelector('[data-f="contractEnd"]');
     var startInput = block.querySelector('[data-f="contractStart"]');
     if (!endInput || !endInput.value.trim()) { showToast('請先填寫到期日', 'warn'); return; }
+    if(!checkFormDates(block))return;
     var oldEnd = endInput.value.trim();
     var oldEndISO = rocToISO(oldEnd);
 
@@ -6844,6 +6890,7 @@ function showDetailSzView(id) {
 // ── 庫存續約 ──
 var sRenewals = [];
 function renewContract() {
+    if(!checkFormDates(document.getElementById('fModal')))return;
     var oldEnd = document.getElementById('f-contractEnd').value;
     if (!oldEnd) { showToast('請先填寫到期日', 'warn'); return; }
 
@@ -7252,6 +7299,7 @@ document.addEventListener('DOMContentLoaded', function() { if(typeof initCContac
 // ── 租案子頁籤 ──
 var activeRentalTab = '房東';
 function switchRentalTab(tab) {
+    if(!checkFormDates(document.getElementById('fModal')))return;
     // 儲存舊角色的表單資料到快取
     var oldRole = activeRentalTab === '租客' ? 'tenant' : 'landlord';
     var oldRoleTypes = oldRole === 'tenant' ? rTenantTypes : rLandlordTypes;
@@ -7573,6 +7621,7 @@ function renewRpContract(btn) {
     var endInput = block.querySelector('[data-f="endDate"]');
     var startInput = block.querySelector('[data-f="startDate"]');
     if (!endInput || !endInput.value.trim()) { showToast('請先填寫到期日', 'warn'); return; }
+    if(!checkFormDates(block))return;
     var oldEnd = endInput.value.trim();
     var oldEndISO = rocToISO(oldEnd);
     var oldStart = startInput.value.trim();
@@ -8328,12 +8377,13 @@ function quickSchedule(clientId, prefillDate, prefillTime, prefillMemo, prefillT
         var _memoLine=box.querySelector('[data-quick-field="qs-memo"]').parentElement;
         _memoLine.classList.add('schedule-inline-memo');_footer.prepend(_memoLine);
     }
+    showScheduleVersions(box,_originalSched);
     ScheduleReminders.mount(box,_originalSched,()=>rocToISO(box.querySelector('[data-quick-field="qs-date"]').value),()=>box.querySelector('[data-quick-field="qs-time"]').value,inlineMount?null:_footer);
     // 儲存
     box.querySelector('[data-quick-field=\"qs-save\"]').onclick = function() {
         var dateVal = box.querySelector('[data-quick-field=\"qs-date\"]').value.trim();
         var date = rocToISO(dateVal);
-        if (!date && prefillDate && dateVal === isoToROC(prefillDate)) date = prefillDate;
+        if(dateVal&&!date){showToast('行程日期無效，請確認年月日','warn');return;}
         var time = box.querySelector('[data-quick-field=\"qs-time\"]').value;
         var memo = box.querySelector('[data-quick-field=\"qs-memo\"]').value.trim();
         if (!date) { showToast('請選擇日期', 'warn'); return; }
@@ -8485,7 +8535,8 @@ function applyScheduleAction(action,owner,row,editedMemo) {
             showToast('無法計算下一次日期，請檢查重複設定。原行程已保留','warn');
             return false;
         }
-        const next={id:_newSchedId(),date:nextDate,time,memo,recurrence,propertyRef,schedType,
+        const next={id:scheduleResultId('next',owner,row),seriesRoot:row.seriesRoot||row.id,
+            seriesStep:(Number(row.seriesStep)||0)+1,date:nextDate,time,memo,recurrence,propertyRef,schedType,
             remind:row.remind===true,reminderSetAt:now,updatedAt:now};
         if(monthlyDay!==undefined)next.monthlyDay=monthlyDay;
         if(monthlyNth!==undefined)next.monthlyNth=monthlyNth;
@@ -8495,16 +8546,16 @@ function applyScheduleAction(action,owner,row,editedMemo) {
         const records=_getPSRecord();
         if(!DB.includes(records))return false;
         if(!records.doneSchedules)records.doneSchedules=[];
-        records.doneSchedules.unshift({id:_newSchedId(),clientId:personal?'':owner.id,
+        records.doneSchedules.unshift({id:scheduleResultId('done',owner,row),clientId:personal?'':owner.id,
             clientName:personal?'個人行程':owner.name,personal,date,time,memo,propertyRef,schedType,
             remind:row.remind===true,doneAt:now,updatedAt:now});
         if(!personal){
             if(!owner.history)owner.history=[];
-            owner.history.push({type:'schedule_done',time:now,detail:'【已完成行程】'+isoToROC(date)+(time?' '+time:'')+(memo?' '+memo:'')});
+            owner.history.push({historyId:scheduleResultId('history',owner,row),type:'schedule_done',time:now,detail:'【已完成行程】'+isoToROC(date)+(time?' '+time:'')+(memo?' '+memo:'')});
             const automatic=/^(inventory-watch:|buyer-match:)/.test(row.id||'')||!!row.marketEvents;
             if(!automatic){
                 if(!owner.contactLog)owner.contactLog=[];
-                owner.contactLog.unshift({date,memo:(time?time+' ':'')+(memo||'行程完成'),time:now});
+                owner.contactLog.unshift({logId:scheduleResultId('contact',owner,row),date,memo:(time?time+' ':'')+(memo||'行程完成'),time:now});
                 owner.lastContact=now;
             }
         }
@@ -9258,8 +9309,10 @@ function addPersonalSchedule(editId) {
         };
     }
 
+    showScheduleVersions(box,ps);
     ScheduleReminders.mount(box,ps,()=>rocToISO(box.querySelector('#ps-date').value),()=>box.querySelector('#ps-time').value,box.querySelector('#ps-save').parentElement);
     document.getElementById('ps-save').onclick = function() {
+        if(!checkFormDates(box))return;
         var date = rocToISO(document.getElementById('ps-date').value);
         var time = document.getElementById('ps-time').value;
         var memo = document.getElementById('ps-memo').value.trim();
@@ -11094,6 +11147,7 @@ function updateEditNav() {
 }
 
 function saveClient() {
+    if(!checkFormDates(document.getElementById('fModal')))return;
     if(editId&&clientEditSnapshot?.id===editId){
         const latest=DB.find(x=>x.id===editId&&!x._deleted);
         const keys=['typeNotes',...clientLists().filter(k=>k!=='contactLog'&&k!=='history'),...clientFields(clientEditSnapshot,latest||{}).filter(k=>k!=='lastContact')];
@@ -12330,8 +12384,8 @@ function exportCSV() {
         '房東(全)','租客(全)','來源(租)','社區(租)','物件地址(租)','月租金','坪數(租)','管理費','車位(租)','起租日','到期日',
         '成交聯絡人','生日','地址','成交物件(彙總)',
         '出售/出租','社區(開發)','地址(開發)',
-        '備註','建立日期'];
-    const R=DB.map(c=>[
+        '備註','建立日期','基本生日'];
+    const R=DB.filter(c=>!c._system&&!c._deleted).map(c=>[
         c.name,c.phone,c.email,getTypes(c).join('、'),c.status,c.source,c.lastContact,
         c.budget,c.roomTypes,c.areaDisplay,c.floor,c.bOther,
         c.sAddr,c.sPrice,c.sFloorPrice,c.sLandSz,c.sSz,c.layout,
@@ -12339,11 +12393,11 @@ function exportCSV() {
         (c.rTenants||[]).map(function(p){return p.name+(p.phone?' '+p.phone:'');}).join('、')||c.rTenant||'',
         c.rSource,c.rCommunity,c.rAddr,c.rent,c.rSz,c.rMgmtFee,c.rParking,c.rStartDate,c.rEndDate,
         (c.cContacts||[]).map(function(ct){return (ct.name||'')+(ct.phone?' '+ct.phone:'');}).join('、'),
-        (c.cBirthdays||[]).map(function(b){return (b.who?b.who+'：':'')+isoToROC(b.date);}).join('、'),
+        [...(c.cBirthdays||[]),...(c.cContacts||[]).filter(x=>x.birthday).map(x=>({who:x.name,date:x.birthday}))].filter(b=>b.date).map(function(b){return (b.who?b.who+'：':'')+isoToROC(b.date);}).join('、'),
         (c.cAddrs||[]).map(function(a){return (a.type?a.type+'：':'')+(a.zip?a.zip+' ':'')+a.addr;}).join('、'),
         (c.deals||[]).map(function(d){return (d.role?'['+d.role+']':'')+(isoToROC(d.date)||'')+'/'+(d.community||'')+'/'+(d.addr||'')+'/'+(d.price||'')+'萬';}).join('；'),
         c.devType,c.dCommunity,c.dAddr,
-        c.notes,isoToROC((c.created||'').slice(0,10))
+        c.notes,isoToROC((c.created||'').slice(0,10)),isoToROC(c.birthday)
     ].map(_csvSafe));
     var rows = [H.join(',')].concat(R.map(function(r){return r.join(',');}));
     // 附加業績紀錄區段
@@ -12362,6 +12416,7 @@ function exportCSV() {
     const csv='\uFEFF'+rows.join('\n');
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     a.download=`customers_${localDateISO()}.csv`;
     a.click();
     var now = new Date().toLocaleString('zh-TW');
@@ -12370,11 +12425,102 @@ function exportCSV() {
 }
 
 // ── 匯入 CSV ──
+function csvDate(value,label){
+    if(!value)return '';
+    const day=rocToISO(value);
+    if(!day)throw Error(label+'日期無效');
+    return day;
+}
+function csvCustomerFields(headers,row){
+    const field=k=>(row[headers.indexOf(k)]||'').trim();
+    const data={};
+    const columns={'跟進狀態':'status','預算':'budget','房型需求':'roomTypes','需求區域':'areaDisplay','樓層':'floor','其他需求':'bOther',
+        '物件地址(賣)':'sAddr','開價':'sPrice','底價':'sFloorPrice','土地坪數':'sLandSz','建物坪數':'sSz','格局':'layout',
+        '房東(全)':'rLandlord','租客(全)':'rTenant','來源(租)':'rSource','社區(租)':'rCommunity','物件地址(租)':'rAddr','月租金':'rent',
+        '坪數(租)':'rSz','管理費':'rMgmtFee','車位(租)':'rParking','出售/出租':'devType','社區(開發)':'dCommunity','地址(開發)':'dAddr'};
+    for(const [title,key] of Object.entries(columns))if(field(title))data[key]=field(title);
+    for(const [title,key] of [['起租日','rStartDate'],['到期日','rEndDate'],['基本生日','birthday']]){
+        if(field(title))data[key]=csvDate(field(title),title);
+    }
+    if(field('建立日期'))data.created=csvDate(field('建立日期'),'建立')+'T00:00:00.000Z';
+    const last=field('最後聯絡');
+    if(headers.includes('最後聯絡')){
+        if(!last)data.lastContact='';
+        else if(/^\d{4}-\d{2}-\d{2}T/.test(last)&&rocToISO(last.slice(0,10))&&Number.isFinite(Date.parse(last)))data.lastContact=last;
+        else data.lastContact=csvDate(last,'最後聯絡')+'T00:00:00.000Z';
+    }
+    const parts=k=>field(k).split('、').map(v=>v.trim()).filter(Boolean);
+    if(field('生日'))data.cBirthdays=parts('生日').map(v=>{
+        const i=v.lastIndexOf('：');return {who:i<0?'':v.slice(0,i),date:csvDate(v.slice(i+1),'生日')};
+    });
+    if(field('地址'))data.cAddrs=parts('地址').map(v=>{
+        const m=/^(?:([^：]+)：)?(?:(\d{3,6})\s+)?(.+)$/.exec(v);
+        if(!m)throw Error('地址格式無法辨識');
+        return {type:m[1]||'',zip:m[2]||'',addr:m[3]};
+    });
+    if(field('成交聯絡人'))data.cContacts=parts('成交聯絡人').map(v=>{
+        const m=/^(.+?)\s+([+\d][\d ()-]+)$/.exec(v);
+        return {name:m?m[1]:v,phone:m?m[2]:''};
+    });
+    if(field('成交物件(彙總)'))data.deals=field('成交物件(彙總)').split('；').map(v=>{
+        const m=/^(?:\[([^\]]+)\])?((?:\d{1,4}\/\d{1,2}\/\d{1,2})?)\/([^/]+|)\/([^/]*)\/([^/]*)萬$/.exec(v);
+        if(!m)throw Error('成交彙總格式無法辨識');
+        return {role:m[1]||'',date:csvDate(m[2],'成交'),community:m[3],addr:m[4],price:m[5]};
+    });
+    return data;
+}
+function reviewCsv(customers,performanceRows,skip,issues){
+    return new Promise(resolve=>{
+        const dialog=document.createElement('dialog');
+        dialog.id='csvReview';
+        dialog.setAttribute('aria-labelledby','csvReviewTitle');
+        dialog.style.cssText='width:min(620px,94vw);max-height:88dvh;box-sizing:border-box;padding:18px;border:1px solid #b9cada;border-radius:14px;color:#183754;overflow-wrap:anywhere';
+        dialog.innerHTML='<h2 id="csvReviewTitle" style="font-size:19px;margin:0">CSV 匯入預覽</h2><p></p><div style="max-height:40dvh;overflow:auto;white-space:pre-wrap;line-height:1.55" tabindex="0" aria-label="待匯入清單"></div><p style="font-size:14px;line-height:1.5">只新增資料，不覆蓋同名同電話的客戶。業績會逐筆新增，請勿重複匯入。CSV 只含摘要，無法還原完整需求、行程、聯絡歷程與附件。</p><form method="dialog" style="display:flex;gap:10px;justify-content:flex-end"><button value="cancel" autofocus>取消</button><button value="ok">確認匯入</button></form>';
+        dialog.querySelector('p').style.margin='10px 0';
+        dialog.querySelector('form').style.marginTop='12px';
+        dialog.querySelector('p').textContent='新增客戶 '+customers.length+' 筆、業績 '+performanceRows.length+' 筆，略過重複 '+skip+' 筆、異常 '+issues.length+' 筆';
+        const list=dialog.querySelector('div');
+        function line(text,error){
+            const el=document.createElement('div');
+            el.style.cssText='padding:8px 0;border-top:1px solid #dce4ec;font-size:15px'+(error?';color:#a52b19':'');
+            el.textContent=text;list.append(el);
+        }
+        issues.forEach(msg=>line(msg,true));
+        customers.forEach(c=>{
+            const info=document.createElement('details'),label=document.createElement('summary');
+            info.style.cssText='border-top:1px solid #dce4ec;padding:6px 0;font-size:15px';
+            label.style.cssText='cursor:pointer;padding:6px 0;font-weight:600';
+            label.textContent=[c.name,c.phone,c.areaDisplay,c.budget&&(c.budget.endsWith('萬')?c.budget:c.budget+' 萬')].filter(Boolean).join(' · ');
+            info.append(label);
+            const detail=document.createElement('div');
+            detail.style.cssText='padding:4px 12px;background:#f4f8fb';
+            detail.textContent=[c.types.join('、'),c.email,c.roomTypes,c.floor,c.bOther,c.cAddrs?.map(a=>a.addr).join('、'),c.deals?.map(d=>d.addr).join('、'),c.notes].filter(Boolean).join('\n');
+            info.append(detail);list.append(info);
+        });
+        performanceRows.forEach(r=>line(['業績',r.date,r.client,r.fee].join(' · ')));
+        for(const button of dialog.querySelectorAll('button'))button.style.cssText='min-height:42px;padding:8px 16px;border-radius:8px;border:1px solid #bacadd;background:white;color:#183754;font:inherit;cursor:pointer';
+        const ok=dialog.querySelector('[value=ok]');
+        ok.disabled=!customers.length&&!performanceRows.length;
+        ok.style.background=ok.disabled?'#65798b':'#173955';ok.style.color='white';
+        dialog.onclose=()=>{dialog.remove();resolve(dialog.returnValue==='ok');};
+        document.body.append(dialog);dialog.showModal();
+    });
+}
+let csvReading=false;
 function importCSV(file) {
-    if (!file) return;
-    var reader = new FileReader();
-    reader.onload = function(e) {
-        var text = e.target.result;
+    if(!file)return;
+    const input=document.getElementById('csvImportInput2');
+    if(input)input.value='';
+    if(csvReading)return showToast('請先完成目前的匯入','warn');
+    csvReading=true;
+    const reader=new FileReader();
+    reader.onerror=reader.onabort=()=>{csvReading=false;showToast('無法讀取 CSV，請重新選擇檔案','error');};
+    reader.onload=async function(e){
+      try{
+        const customers=[],performanceRows=[],issues=[];
+        const keyOf=c=>JSON.stringify([c.name||'',c.phone||'']);
+        const known=new Set(DB.map(keyOf));
+        var text=e.target.result;
         // 移除 BOM
         if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
         var lines = parseCSVLines(text);
@@ -12382,7 +12528,7 @@ function importCSV(file) {
         // 找業績紀錄分隔標記
         var perfStartIdx = -1;
         for (var p = 0; p < lines.length; p++) {
-            if (lines[p].length >= 1 && lines[p][0].replace(/"/g,'').trim() === '[業績紀錄]') { perfStartIdx = p; break; }
+            if (lines[p].length === 1 && lines[p][0].replace(/"/g,'').trim() === '[業績紀錄]') { perfStartIdx = p; break; }
         }
         // 客戶資料區段
         var clientLines = perfStartIdx > 0 ? lines.slice(0, perfStartIdx) : lines;
@@ -12398,9 +12544,10 @@ function importCSV(file) {
             for (var i = 1; i < clientLines.length; i++) {
                 var row = clientLines[i];
                 var name = (row[nameIdx] || '').trim();
-                var phone = (row[phoneIdx] || '').trim();
+                var phone = (row[phoneIdx] || '').trim().replace(/^'(?=\+\d)/,'');
                 if (!name && !phone) continue;
-                var exists = DB.some(function(c) { return c.name === name && c.phone === phone; });
+                if(row.length!==headers.length){issues.push('客戶第 '+(i+1)+' 列欄位數不符');continue;}
+                var exists = known.has(keyOf({name,phone}));
                 if (exists) { skip++; continue; }
                 var types = typeIdx >= 0 ? (row[typeIdx]||'').split('、').filter(Boolean) : ['經營買方'];
                 if (!types.length) types = ['經營買方'];
@@ -12418,7 +12565,10 @@ function importCSV(file) {
                     created: new Date().toISOString(),
                     history: [{ type:'create', time: new Date().toISOString() }]
                 };
-                DB.unshift(data);
+                try{Object.assign(data,csvCustomerFields(headers,row));}
+                catch(err){issues.push('客戶第 '+(i+1)+' 列 '+name+' · '+err.message);continue;}
+                known.add(keyOf(data));
+                customers.push(data);
                 count++;
             }
         }
@@ -12439,7 +12589,7 @@ function importCSV(file) {
             for (var j = perfStartIdx + 2; j < lines.length; j++) {
                 var prow = lines[j];
                 var date = iDate >= 0 ? rocToISO((prow[iDate]||'').trim()) : '';
-                if (!date) continue;
+                if (!date){issues.push('業績第 '+(j+1)+' 列日期無效');continue;}
                 var feeTax = iFeeTax >= 0 ? (prow[iFeeTax]||'').trim() : '';
                 var feeNoTax = iFeeNoTax >= 0 ? (prow[iFeeNoTax]||'').trim() : '';
                 var feeOther = iFeeOther >= 0 ? (prow[iFeeOther]||'').trim() : '';
@@ -12450,7 +12600,7 @@ function importCSV(file) {
                     var mn=ni>=0?(prow[ni]||'').trim():'', mf=fi>=0?(prow[fi]||'').trim():'';
                     if(mn || mf!=='') middlemen.push({name:mn,fee:mf});
                 }
-                _perfRecords.push({
+                performanceRows.push({
                     intermediaries:middlemen,
                     caseType: iCaseType >= 0 ? (prow[iCaseType]||'').trim() : '買賣案',
                     category: iCategory >= 0 ? (prow[iCategory]||'').trim() : '',
@@ -12472,10 +12622,15 @@ function importCSV(file) {
             }
 
         }
-        if(!commitCustomerAction()){
-            if(perfCount)_perfRecords.splice(-perfCount);
-            return;
+        if(nameIdx<0||phoneIdx<0)issues.push('客戶欄位須含「姓名」及「電話」');
+        if(!await reviewCsv(customers,performanceRows,skip,issues))return;
+        const current=new Set(DB.map(keyOf));
+        if(customers.some(c=>current.has(keyOf(c))))return showToast('預覽期間客戶已更新，請重新匯入核對','warn');
+        if(count){
+            DB=customers.slice().reverse().concat(DB);
+            if(!commitCustomerAction())return;
         }
+        for(const item of performanceRows)_perfRecords.push(item);
         if(perfCount&&!persistPerf()){
             _perfRecords.splice(-perfCount);
             render();
@@ -12490,11 +12645,12 @@ function importCSV(file) {
         if (count || skip) msg += '客戶 ' + count + ' 筆' + (skip ? '（跳過 ' + skip + ' 筆重複）' : '');
         if (perfCount) msg += (count || skip ? '，' : '') + '業績 ' + perfCount + ' 筆';
         if (!count && !skip && !perfCount) msg += '無新增資料';
-        showMsg('匯入結果', msg);
+        showMsg('匯入結果', msg+(issues.length?'，略過異常 '+issues.length+' 筆':''));
+      }catch(error){
+        showToast('CSV 處理異常，請先核對名單及業績再重試','error',8000);
+      }finally{csvReading=false;}
     };
-    reader.readAsText(file, 'UTF-8');
-    // 清除 input 以便再次選同一檔案
-    document.getElementById('csvImportInput').value = '';
+    try{reader.readAsText(file,'UTF-8');}catch(e){reader.onerror();}
 }
 
 function parseCSVLines(text) {
@@ -12517,6 +12673,7 @@ function parseCSVLines(text) {
             } else { cell += ch; }
         }
     }
+    if(inQuote)throw Error('CSV 引號未關閉');
     row.push(cell);
     if (row.some(function(c){return c.trim();})) lines.push(row);
     return lines;
