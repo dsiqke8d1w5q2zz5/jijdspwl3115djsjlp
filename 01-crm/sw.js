@@ -1,4 +1,4 @@
-var CACHE_NAME = 'crm-v20261230maint1';
+var CACHE_NAME = 'crm-v20261230fit1';
 var URLS_TO_CACHE = [
   './crm-data.js?v=20261230maint1',
   './crm-period.js?v=20261230maint1',
@@ -55,7 +55,7 @@ var URLS_TO_CACHE = [
   './sync-notice.js?v=20261005audit210',
   './image-storage.js?v=20260928sync1',
   './image-redaction.js?v=20260928sync1',
-  './image-studio.js?v=20261005audit210',
+  './image-studio.js?v=20261230fit1',
   './image-layouts.js?v=20260928sync1',
   './brand-banner.js?v=20260928sync1',
   './portrait-matting.js?v=20260928sync1',
@@ -63,8 +63,8 @@ var URLS_TO_CACHE = [
   './image-ai-editor.js?v=20261005audit210',
   './image-ai-licenses.txt',
   './image-enhance.js?v=20261005audit210',
-  './image-composer.js?v=20261005audit210',
-  './image-composer.css?v=20261005audit210',
+  './image-composer.js?v=20261230fit1',
+  './image-composer.css?v=20261230fit1',
   './area-editor.js?v=20261118tabs401',
   './area-editor.css?v=20261005audit210',
   './transcript-parser.js?v=20260917audit1',

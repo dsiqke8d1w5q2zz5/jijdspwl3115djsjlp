@@ -60,3 +60,9 @@
 @media(max-width:650px){.ic-ai-dialog{width:98vw;max-width:98vw;max-height:96dvh}.ic-ai-dialog header,.ic-ai-dialog footer,.ic-ai-body{padding:10px}.ic-ai-images{grid-template-columns:1fr}.ic-ai-dialog select{font-size:16px}.ic-ai-dialog button{min-height:42px}.ic-ai-dialog footer span{flex-basis:100%}}
 
 .ic-ai-images canvas,.ic-ai-images:has(#icAIResult[hidden]) #icAIBefore{width:min(100%,calc(55dvh * var(--ai-ratio,1)));height:auto;max-height:none;margin:auto}
+
+#icCropSection [hidden]{display:none!important}
+#icCropSection .ic-size-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0;font-size:14px}
+.ic-size-pair input{box-sizing:border-box;min-width:0;width:100%;margin-top:4px}
+#icSizeError{font-size:14px;color:#a32d21}
+#icSecondName{overflow-wrap:anywhere}

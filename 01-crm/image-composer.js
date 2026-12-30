@@ -120,7 +120,16 @@
         if(options.studio?.front)drawPerson(final,w,h,pos,options,person);
         studio?.paint(final,w,h,options,target===$('icCanvas'),aux.logo);if(target===$('icCanvas')){const rect=geometry(w,h,pos,person);studio.setTargets(person?{id:'person',x:rect.x/w,y:rect.y/h,w:rect.w/w,h:rect.h/h}:null,options.brand);}redaction?.paint(target,photoId);if(target===$('icCanvas'))redaction?.overlay(target);
     }
-    function outputSize(photo,options){
+    function outputSize(photo,options,aux=studio.aux()){
+        const frame=options.studio.frame;
+        if(frame.ratio==='custom')return [frame.width,frame.height];
+        if(frame.ratio==='auto'&&frame.mode!=='single'){
+            const ratio=studio.aspect(photo,options.studio,aux);
+            const across=frame.mode!=='tb';
+            const natural=across?photo.height*Math.max(1,ratio):photo.width*Math.max(1,1/ratio);
+            const long=Math.min(8000,options.max>0?options.max:8000,Math.max(1,Math.round(natural)),Math.floor(Math.sqrt(16000000*Math.max(ratio,1/ratio))));
+            return ratio>=1?[long,Math.max(1,Math.round(long/ratio))]:[Math.max(1,Math.round(long*ratio)),long];
+        }
         const ratio=studio.aspect(photo,options.studio),max=options.max>0?Math.min(8000,options.max):Math.max(photo.width,photo.height);
         const long=options.brand?.enabled?Math.max(Math.min(2400,max),Math.min(max,Math.max(photo.width,photo.height))):Math.min(max,Math.max(photo.width,photo.height));
         return ratio>=1?[Math.round(long),Math.max(1,Math.round(long/ratio))]:[Math.max(1,Math.round(long*ratio)),Math.round(long)];
@@ -135,7 +144,7 @@
                 const image=buttons.get(String(file.id))?.querySelector('img');if(!image)continue;
                 const o=file.id===state.active?photoOptions():optionsFrom(photoSettings.get(file.id)||defaultSettings||layoutSnapshot());
                 const aux=file.id===state.active?studio.aux():(photoAux.get(file.id)||defaultAux);
-                const ratio=studio.aspect(file.img,o.studio),thumb=canvas(ratio>=1?320:Math.max(1,Math.round(320*ratio)),ratio>=1?Math.max(1,Math.round(320/ratio)):320);
+                const ratio=studio.aspect(file.img,o.studio,aux),thumb=canvas(ratio>=1?320:Math.max(1,Math.round(320*ratio)),ratio>=1?Math.max(1,Math.round(320/ratio)):320);
                 draw(thumb,file.img,file.id===state.active?state:(state.placements.get(file.id)||defaultPlacement),o,o.usePerson?state.person:null,aux,file.id);
                 image.src=thumb.toDataURL('image/png');
             }
@@ -144,7 +153,12 @@
     function render(){
         if(!dialog)return;
         const c=$('icCanvas');c.hidden=!state.bg;$('icEmpty').hidden=!!state.bg;
-        if(state.bg){const ratio=studio?studio.aspect(state.bg):state.bg.width/state.bg.height;c.width=ratio>=1?2400:Math.round(2400*ratio);c.height=ratio>=1?Math.round(2400/ratio):2400;c.style.setProperty('--ic-aspect',c.width/c.height);draw(c);if(studio){const [w,h]=outputSize(state.bg,photoOptions());$('icDimensions').textContent='這張成品：'+w+' × '+h+' 像素';}}
+        if(studio){
+            const custom=studio.options().frame.ratio==='custom';
+            $('itMax').previousElementSibling.textContent=custom?'自訂寬高已指定輸出尺寸':'最長邊上限（0＝不縮）';
+            $('itMax').hidden=custom;
+        }
+        if(state.bg){const ratio=studio?studio.aspect(state.bg):state.bg.width/state.bg.height;c.width=ratio>=1?2400:Math.max(1,Math.round(2400*ratio));c.height=ratio>=1?Math.max(1,Math.round(2400/ratio)):2400;c.style.setProperty('--ic-aspect',c.width/c.height);draw(c);if(studio){const [w,h]=outputSize(state.bg,photoOptions());$('icDimensions').textContent='這張成品：'+w+' × '+h+' 像素';}}
         if(studio&&!restoring){const snapshot=layoutSnapshot(),aux=studio.aux();if($('icEditScope').value==='all'){defaultSettings=snapshot;defaultAux=aux;for(const file of _itFiles){photoSettings.set(file.id,JSON.parse(JSON.stringify(snapshot)));photoAux.set(file.id,aux);}}else if(state.active){photoSettings.set(state.active,snapshot);photoAux.set(state.active,aux);}else{defaultSettings=snapshot;defaultAux=aux;}}
         studio?.afterRender();redaction?.sync();scheduleHistory();
         remember();controls();scheduleThumbnails();
@@ -188,9 +202,10 @@
         if(options.useCap&&!options.capText.trim()&&!options.studio.texts.some(t=>t.text.trim())){status('請輸入加註文字，或關閉加註文字。',true);$('icTab_caption').click();$('itCapText').focus();return;}
         remember();itSaveCfg();flushHistory();
         const selected=all?_itFiles:_itFiles.filter(f=>f.id===state.active),photos=[];
+        if(!$('icSizeBox').hidden&&$('icSizeError').textContent){$('icTab_crop').click();status('請先修正自訂寬高。',true);return;}
         for(const file of selected){const saved=photoSettings.get(file.id)||defaultSettings||layoutSnapshot(),o=optionsFrom(saved);if(redaction.pending(file.id,frameKey(o,photoAux.get(file.id)||defaultAux||studio.aux()))){status('「'+file.name+'」裁切或拼版已改變，請選取這張照片並到局部遮蔽核對後再下載。',true);$('icTab_redact').click();return;}if((o.studio.frame.mode==='four'?['second','third','fourth']:o.studio.frame.mode==='three'?['second','third']:o.studio.frame.mode!=='single'?['second']:[]).some(k=>!(photoAux.get(file.id)||defaultAux||studio.aux())[k])){status('拼版照片尚未選齊，請補齊各張照片。',true);$('icTab_crop').click();return;}if(o.usePerson&&!state.person){status('請先選擇人物照片，或關閉人物合成。',true);return;}if(o.brand.enabled&&!['company','name','phone','tagline'].some(k=>String(o.brand[k]||'').trim())||o.useWm&&!o.wmText||o.useCap&&!o.capText.trim()&&!o.studio.texts.some(t=>t.text.trim())){status('有照片的文字尚未填寫，請逐張檢查。',true);return;}photos.push({file,pos:{...(state.placements.get(file.id)||defaultPlacement)},options:o,aux:photoAux.get(file.id)||defaultAux||studio.aux()});}
         const portrait=state.person;state.exporting=true;controls();
-        try{const entries=[];let count=0;for(const {file,pos,options:o,aux:photoArtwork} of photos){const [w,h]=outputSize(file.img,o),out=canvas(w,h);draw(out,file.img,pos,o,o.usePerson?portrait:null,photoArtwork,file.id);const ext=o.studio.format==='png'?'png':'jpg',blob=await ImageStorage.blob(out,ext==='png'?'image/png':'image/jpeg',o.q),name=exportName(file,ext,asZip,count);if(asZip)entries.push({name,blob});else ImageStorage.download(blob,name);status('已產生 '+(++count)+' / '+photos.length+' 張圖片。');await new Promise(resolve=>setTimeout(resolve,0));}if(asZip)ImageStorage.download(await ImageStorage.zip(entries),(downloadPrefix()||'房屋圖片')+'.zip');status('完成，共 '+photos.length+' 張。原圖沒有被修改。');}
+        try{const entries=[];let count=0;for(const {file,pos,options:o,aux:photoArtwork} of photos){const [w,h]=outputSize(file.img,o,photoArtwork),out=canvas(w,h);draw(out,file.img,pos,o,o.usePerson?portrait:null,photoArtwork,file.id);const ext=o.studio.format==='png'?'png':'jpg',blob=await ImageStorage.blob(out,ext==='png'?'image/png':'image/jpeg',o.q),name=exportName(file,ext,asZip,count);if(asZip)entries.push({name,blob});else ImageStorage.download(blob,name);status('已產生 '+(++count)+' / '+photos.length+' 張圖片。');await new Promise(resolve=>setTimeout(resolve,0));}if(asZip)ImageStorage.download(await ImageStorage.zip(entries),(downloadPrefix()||'房屋圖片')+'.zip');status('完成，共 '+photos.length+' 張。原圖沒有被修改。');}
         catch(e){status(e.message||'下載未完成，請重試。',true);}finally{state.exporting=false;controls();}
     }
     const layoutControls=['icUsePerson','icStyle','icOutline','itUseCap','itUseWm','itCapText','itCapFont','itCapColor','itCapPos','itCapSz','itCapBg','itWmText','itWmOp','itWmSz','itWmGap','itWmAg','itQ','itMax'];
