@@ -823,6 +823,7 @@
 <link rel="stylesheet" href="bulk-search.css?v=20261204stages1">
 <link rel="stylesheet" href="daily-search-report.css?v=20261118tabs401">
 <link rel="stylesheet" href="buyer-match.css?v=20261223drop1">
+<script src="./crm-compat.js?v=20261230compat1"></script>
 <script src="./customer-search.js?v=20261230data1"></script>
 <style>.card-search-hit{font-size:13px;line-height:1.5;color:#526880;overflow-wrap:anywhere;white-space:normal;margin:4px 0 0}</style>
 <style>
@@ -6074,20 +6075,7 @@ function typeDetail(origC, viewAs) {
 async function copyDetailContact(button) {
     var text = [button.dataset.name, button.dataset.phone].filter(Boolean).join('\n');
     if (!text) { showToast('沒有可複製的姓名或電話', 'warn'); return; }
-    try {
-        if (!navigator.clipboard || !navigator.clipboard.writeText) throw Error('clipboard unavailable');
-        await navigator.clipboard.writeText(text);
-        showToast('已複製姓名與電話');
-    } catch (e) {
-        var input = document.createElement('textarea');
-        input.value = text; input.readOnly = true;
-        input.style.cssText = 'position:fixed;left:0;top:0;opacity:0;pointer-events:none';
-        document.body.appendChild(input);
-        var ok = false;
-        try { input.focus({preventScroll:true}); input.select(); input.setSelectionRange(0,text.length); ok = document.execCommand('copy'); }
-        catch (_) {} finally { input.remove(); button.focus({preventScroll:true}); }
-        showToast(ok ? '已複製姓名與電話' : '複製失敗，請長按姓名與電話手動複製', ok ? 'ok' : 'warn');
-    }
+    if(await crmCopyText(text))showToast('已複製姓名與電話');
 }
 
 function bankDetailMarkup(bank,code,account){
@@ -6294,17 +6282,26 @@ function closeDet(){ document.getElementById('dModal').style.display='none'; if(
 (function(){
     var modal = document.querySelector('#dModal .modal');
     if (!modal) return;
-    var startX = 0, startY = 0;
-    modal.addEventListener('touchstart', function(e) {
-        startX = e.touches[0].clientX;
-        startY = e.touches[0].clientY;
-    }, {passive:true});
-    modal.addEventListener('touchend', function(e) {
-        var dx = Math.abs(e.changedTouches[0].clientX - startX);
-        var dy = Math.abs(e.changedTouches[0].clientY - startY);
-        // 水平滑超過 80px、且水平大於垂直（避免上下滾動誤觸）
-        if (dx > 80 && dx > dy) closeDet();
-    }, {passive:true});
+    let swipe=null;
+    function resetSwipe(){swipe=null;}
+    modal.addEventListener('touchstart',function(e){
+        resetSwipe();
+        if(e.touches.length!==1||e.target.closest('button,input,select,textarea,a,[contenteditable],[role=button]'))return;
+        for(let el=e.target;el && el!==modal;el=el.parentElement){
+            if(el.scrollWidth>el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX))return;
+        }
+        const t=e.touches[0];
+        swipe={id:t.identifier,x:t.clientX,y:t.clientY};
+    },{passive:true});
+    modal.addEventListener('touchmove',e=>{if(e.touches.length!==1)resetSwipe();},{passive:true});
+    modal.addEventListener('touchcancel',resetSwipe);
+    modal.addEventListener('touchend',function(e){
+        const start=swipe,t=e.changedTouches[0];
+        resetSwipe();
+        if(!start||e.touches.length||!t||start.id!==t.identifier||window.visualViewport?.scale>1)return;
+        const dx=Math.abs(t.clientX-start.x),dy=Math.abs(t.clientY-start.y);
+        if(dx>80&&dx>dy)closeDet();
+    },{passive:true});
 })();
 function switchBdTab(btn, idx) {
     var tabs = btn.closest('[data-bd-tabs]');
@@ -9980,12 +9977,12 @@ function cardSetDriveFolder(clientId, src, propIdx, expectedField) {
     overlay.appendChild(box);
     overlay.onclick = function(e){ if(e.target===overlay) overlay.remove(); };
     document.body.appendChild(overlay);
-    document.getElementById('cardCopyNameBtn').onclick = function() {
-        navigator.clipboard.writeText(document.getElementById('cardFolderName').value).then(function() {
-            var b = document.getElementById('cardCopyNameBtn');
-            b.textContent = '已複製';
-            setTimeout(function(){ b.textContent = '複製'; }, 1500);
-        });
+    document.getElementById('cardCopyNameBtn').onclick = async function() {
+        const field=document.getElementById('cardFolderName');
+        if(await crmCopyText(field.value,field)){
+            this.textContent='已複製';
+            setTimeout(()=>this.textContent='複製',1500);
+        }
     };
     document.getElementById('cardFolderSaveBtn').onclick = function() {
         var url = document.getElementById('cardFolderUrl').value.trim();
@@ -13526,12 +13523,32 @@ function _bindCheckInEdit() {
     document.querySelectorAll('.mc-checkin').forEach(function(btn) {
         if (btn._ciEditBound) return;
         btn._ciEditBound = true;
-        // 右鍵 → 編輯
-        btn.addEventListener('contextmenu', function(e) { e.preventDefault(); editCheckIn(); });
-        // 長按（滑鼠/觸控）→ 編輯，並標記避免長按放開又觸發 click 打卡
-        var timer = null, longPressed = false;
-        function start() { longPressed = false; timer = setTimeout(function() { longPressed = true; editCheckIn(); }, 550); }
-        function cancel() { if (timer) { clearTimeout(timer); timer = null; } }
+        let timer=null,longPressed=false,lastHold=0;
+        function cancel(){
+            clearTimeout(timer);timer=null;
+            window.removeEventListener('blur',cancel);
+            document.removeEventListener('visibilitychange',cancel);
+            window.removeEventListener('pagehide',cancel);
+        }
+        function hold(){
+            cancel();longPressed=true;lastHold=Date.now();editCheckIn();
+        }
+        function start(e){
+            cancel();
+            if(e.touches?e.touches.length!==1:e.button!==0)return;
+            if(e.sourceCapabilities?.firesTouchEvents&&Date.now()-lastHold<1000)return;
+            longPressed=false;
+            timer=setTimeout(hold,550);
+            window.addEventListener('blur',cancel);
+            window.addEventListener('pagehide',cancel);
+            document.addEventListener('visibilitychange',cancel);
+        }
+        btn.addEventListener('contextmenu',function(e){
+            e.preventDefault();cancel();
+            if(Date.now()-lastHold>1000)hold();
+        });
+        btn.addEventListener('touchcancel',cancel);
+        btn.addEventListener('pointercancel',cancel);
         btn.addEventListener('mousedown', start);
         btn.addEventListener('mouseup', cancel);
         btn.addEventListener('mouseleave', cancel);
@@ -13539,7 +13556,7 @@ function _bindCheckInEdit() {
         btn.addEventListener('touchend', cancel);
         btn.addEventListener('touchmove', cancel);
         // 長按結束後攔掉緊接著的 click，避免又打了一次卡
-        btn.addEventListener('click', function(e) { if (longPressed) { e.preventDefault(); e.stopPropagation(); longPressed = false; } }, true);
+        btn.addEventListener('click', function(e) { if (longPressed && Date.now()-lastHold<1500) { e.preventDefault(); e.stopImmediatePropagation(); longPressed = false; } }, true);
     });
 }
 
@@ -14355,13 +14372,7 @@ function copyMktFromModal(clientId, idx) {
     var c = DB.find(function(x){ return x.id === clientId; });
     if (!c || !c.mktTemplates || !c.mktTemplates[idx]) return;
     var tpl = c.mktTemplates[idx];
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(tpl.content).then(function() {
-            showToast('已複製「'+tpl.title+'」');
-        }).catch(function() { fallbackCopy(tpl); });
-    } else {
-        fallbackCopy(tpl);
-    }
+    return copyTemplateText(tpl);
 }
 
 function addMktFromModal() {
@@ -14423,22 +14434,10 @@ function deleteMktFromModal(clientId, idx) {
 function copyTemplate(idx) {
     var tpl = _templates[idx];
     if (!tpl) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(tpl.content).then(function() {
-            showToast('已複製「'+tpl.title+'」');
-        }).catch(function() { fallbackCopy(tpl); });
-    } else {
-        fallbackCopy(tpl);
-    }
+    return copyTemplateText(tpl);
 }
-function fallbackCopy(tpl) {
-    var ta = document.createElement('textarea');
-    ta.value = tpl.content;
-    ta.style.cssText = 'position:fixed;left:-9999px';
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); showToast('已複製「'+tpl.title+'」'); } catch(e) { showToast('複製失敗，請手動複製', 'error'); }
-    document.body.removeChild(ta);
+async function copyTemplateText(tpl){
+    if(await crmCopyText(tpl.content))showToast('已複製「'+tpl.title+'」');
 }
 
 function addTemplate() {
@@ -14546,13 +14545,7 @@ function renderSigningTemplateList() {
 function copySigningTemplate(idx) {
     var tpl = _signingTemplates[idx];
     if (!tpl) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(tpl.content).then(function() {
-            showToast('已複製「'+tpl.title+'」');
-        }).catch(function() { fallbackCopy(tpl); });
-    } else {
-        fallbackCopy(tpl);
-    }
+    return copyTemplateText(tpl);
 }
 
 function addSigningTemplate() {
@@ -14658,13 +14651,7 @@ function renderOtherTemplateList() {
 function copyOtherTemplate(idx) {
     var tpl = _otherTemplates[idx];
     if (!tpl) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(tpl.content).then(function() {
-            showToast('已複製「'+tpl.title+'」');
-        }).catch(function() { fallbackCopy(tpl); });
-    } else {
-        fallbackCopy(tpl);
-    }
+    return copyTemplateText(tpl);
 }
 
 function addOtherTemplate() {
@@ -14786,13 +14773,7 @@ function copyMktTemplate(idx) {
     var c = DB.find(function(x){ return x.id === _mktClientId; });
     if (!c || !c.mktTemplates || !c.mktTemplates[idx]) return;
     var tpl = c.mktTemplates[idx];
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(tpl.content).then(function() {
-            showToast('已複製「'+tpl.title+'」');
-        }).catch(function() { fallbackCopy(tpl); });
-    } else {
-        fallbackCopy(tpl);
-    }
+    return copyTemplateText(tpl);
 }
 function addMktTemplate() {
     showMktEditor(-1, '', '');
@@ -14849,13 +14830,7 @@ function copyMktDirect(el, clientId, title) {
     if (!c || !c.mktTemplates) return;
     var tpl = c.mktTemplates.find(function(t){ return t.title === title; });
     if (!tpl) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(tpl.content).then(function() {
-            showToast('已複製「'+tpl.title+'」');
-        }).catch(function() { fallbackCopy(tpl); });
-    } else {
-        fallbackCopy(tpl);
-    }
+    return copyTemplateText(tpl);
 }
 function deleteMktTemplate(idx) {
     var c = DB.find(function(x){ return x.id === _mktClientId; });
@@ -14910,7 +14885,7 @@ window.openImageComposer=openImageWhenReady;
 <script src="area-editor.js?v=20261118tabs401"></script>
 <script src="sync-notice.js?v=20261005audit210"></script>
 <script src="detail-properties.js?v=20261230data1"></script>
-<script src="edit-layout.js?v=20261230data1"></script>
+<script src="edit-layout.js?v=20261230compat1"></script>
 <script src="performance-filter.js?v=20261128perf5"></script>
 <script src="deal-metrics.js?v=20261230data1"></script>
 <script src="property-purpose.js?v=20261128deal4"></script>
@@ -14927,8 +14902,8 @@ window.openImageComposer=openImageWhenReady;
 <script src="inventory-feed-scope.js?v=20261203scope1"></script>
 <script src="inventory-market.js?v=20261230speed1"></script>
 <script src="buyer-schedule.js?v=20261230flow1"></script>
-<script src="daily-search-report.js?v=20261220timing"></script>
-<script src="buyer-match.js?v=20261230access1"></script>
+<script src="daily-search-report.js?v=20261230compat1"></script>
+<script src="buyer-match.js?v=20261230compat1"></script>
 <script src="bulk-search.js?v=20261223diag1"></script>
 <script src="seller-layout.js?v=20261118tabs401"></script>
 <script src="template-archive.js?v=20261007drag289"></script>

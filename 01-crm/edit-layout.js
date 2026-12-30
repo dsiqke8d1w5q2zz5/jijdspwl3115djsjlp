@@ -193,7 +193,7 @@ function editFolder(state){
  input.oninput=update;update();
  open.onclick=()=>{const url=folderUrl(input.value.trim());if(url)window.open(url,'_blank','noopener,noreferrer');};
  clear.onclick=()=>{input.value='';update();input.focus();};
- dialog.querySelector('#edit-folder-copy').onclick=async()=>{try{await navigator.clipboard.writeText(dialog.querySelector('#edit-folder-name').value);showToast('已複製資料夾名稱');}catch(_){dialog.querySelector('#edit-folder-name').select();showToast('請手動複製資料夾名稱');}};
+ dialog.querySelector('#edit-folder-copy').onclick=async()=>{const input=dialog.querySelector('#edit-folder-name');if(await crmCopyText(input.value,input))showToast('已複製資料夾名稱');};
  dialog.querySelector('#edit-folder-cancel').onclick=()=>dialog.close();
  dialog.querySelector('#edit-folder-confirm').onclick=()=>{
   const url=input.value.trim();if(url&&!folderUrl(url)){error.textContent='請貼上有效的 Google Drive、OneDrive 或 SharePoint HTTPS 連結。';input.focus();return;}

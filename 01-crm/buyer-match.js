@@ -360,9 +360,23 @@ function publicListings(){
   const urls=['./data/buyer-listings.json','https://raw.githubusercontent.com/dsiqke8d1w5q2zz5/jijdspwl3115djsjlp/main/01-crm/data/buyer-listings.json'];
   for(const [i,url] of urls.entries()){
    try{
-    const response=await fetch(url,{cache:'no-cache',signal:AbortSignal.timeout(i?20000:10000)});
-    if(!response.ok)throw Error('公開資料暫時無法取得');
-    const next=await response.json();
+    if(typeof fetch!=='function')throw Error('瀏覽器不支援讀取公開物件，請更新瀏覽器');
+    const controller=window.AbortController?new AbortController():null;
+    let timer,next;
+    try{
+      next=await Promise.race([
+        fetch(url,{cache:'no-cache',signal:controller?.signal}).then(response=>{
+          if(!response.ok)throw Error('公開資料暫時無法取得');
+          return response.json();
+        }),
+        new Promise((_,reject)=>{timer=setTimeout(()=>{
+          reject(Error('公開物件讀取逾時，請稍後再試'));controller?.abort();
+        },i?20000:10000);})
+      ]);
+    }catch(error){
+      if(error instanceof TypeError)throw Error('公開物件連線失敗，請檢查網路');
+      throw error;
+    }finally{clearTimeout(timer);}
     if(next.schema!==1||!Array.isArray(next.listings)||!Array.isArray(next.sources))throw Error('資料格式不正確');
     return next;
    }catch(error){if(i||navigator.onLine===false)throw error;}
