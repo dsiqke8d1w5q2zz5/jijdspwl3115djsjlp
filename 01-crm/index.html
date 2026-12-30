@@ -8648,11 +8648,12 @@ function renderTodoGroups(list) {
         var nameHtml = t.personal
             ? '<span class="dash-item-name" style="color:#3D2F1A">個人</span>'
             : '<span class="dash-item-name" style="cursor:pointer" onclick="event.stopPropagation();showDet(\''+esc(t.clientId)+'\')">'+esc(t.clientName)+'</span>';
-        var editBtn = '<button class="btn-ic" onclick="event.stopPropagation();editTodo(\''+esc(t.id)+'\')" title="編輯" style="font-size:13px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
+        const editAttrs='data-edit-todo="'+esc(t.id)+'" data-edit-owner="'+esc(t.personal?'_personalSchedules':t.clientId)+'" onclick="event.stopPropagation();editTodo(this.dataset.editTodo,this.dataset.editOwner)"';
+        var editBtn = '<button class="btn-ic" '+editAttrs+' title="編輯" style="font-size:13px;padding:2px 4px"><i class="ti ti-pencil" style="color:#57534E"></i></button>';
         var delBtn = '<button class="btn-ic" onclick="event.stopPropagation();deleteTodo(\''+esc(t.id)+'\')" title="刪除" style="font-size:13px;padding:2px 4px"><i class="ti ti-trash" style="color:#DC2626"></i></button>';
         var toSchedBtn = '<button class="btn-ic" data-source-todo="'+esc(t.id)+'" data-source-owner="'+esc(t.personal?'_personalSchedules':t.clientId)+'" onclick="event.stopPropagation();todoToSchedule(this.dataset.sourceTodo,this.dataset.sourceOwner)" title="轉行程" aria-label="轉行程" style="font-size:13px;padding:2px 4px"><span aria-hidden="true" style="color:#2563EB;font-size:20px;line-height:1">⇄</span></button>';
         var doneBtn = '<button class="btn-ic dash-done-btn" onclick="event.stopPropagation();completeTodo(\''+esc(t.id)+'\')" title="完成" style="font-size:13px;padding:2px 4px"><span aria-hidden="true">✓</span></button>';
-        return '<div class="dash-item dash-clickedit dash-todo-item" style="flex-direction:column;align-items:stretch;gap:2px" onclick="editTodo(\''+esc(t.id)+'\')">' +
+        return '<div class="dash-item dash-clickedit dash-todo-item" style="flex-direction:column;align-items:stretch;gap:2px" '+editAttrs+'>' +
             '<div class="dash-todo-heading" style="display:flex;align-items:center;gap:8px;width:100%">' +
                 '<button type="button" class="todo-star" data-todo-id="'+esc(t.id)+'" aria-pressed="'+t.important+'" aria-label="重要待辦 '+esc(t.clientName)+'" title="'+(t.important?'取消重要':'標為重要')+'" onclick="event.stopPropagation();toggleTodoStar(this)">'+(t.important?'★':'☆')+'</button>' +
                 nameHtml + schedulePropertyBadge(t.propertyRef,t.schedType) +
@@ -8690,6 +8691,14 @@ function _getAllTodos() {
 // 新增/編輯待辦彈窗
 function addTodo(prefill) {
     var pre = prefill || {};
+    const source=pre.editing?resolveActiveTodo(pre.editing,pre.ownerId):null;
+    if(pre.editing&&!source)return;
+    const sourceId=source?.owner.id;
+    const version=source&&actionRecordVersion(source.todo);
+    if(source){
+        pre={...pre,clientId:sourceId==='_personalSchedules'?'':sourceId,memo:source.todo.memo,
+             propertyRef:source.todo.propertyRef,schedType:source.todo.schedType};
+    }
     var overlay = document.createElement('div');
     overlay.className = 'fill-overlay';
     var box = document.createElement('div');
@@ -8712,12 +8721,12 @@ function addTodo(prefill) {
         '</div>';
     overlay.appendChild(box);
     document.body.appendChild(overlay);
-    var searchEl = document.getElementById('td-client-search');
-    var idEl = document.getElementById('td-client-id');
-    var listEl = document.getElementById('td-client-list');
-    var hintEl = document.getElementById('td-client-hint');
+    var searchEl = box.querySelector('#td-client-search');
+    var idEl = box.querySelector('#td-client-id');
+    var listEl = box.querySelector('#td-client-list');
+    var hintEl = box.querySelector('#td-client-hint');
     var propertyHost=document.createElement('div');propertyHost.className='todo-property-fields';
-    document.getElementById('td-memo').parentElement.before(propertyHost);
+    box.querySelector('#td-memo').parentElement.before(propertyHost);
     box.classList.add('todo-edit-form');
     var propertyClientId=null;
     function refreshTodoProperty(){
@@ -8787,38 +8796,51 @@ function addTodo(prefill) {
         updateHint();
     };
     updateHint();
-    document.getElementById('td-save').onclick = function() {
-        var memo = document.getElementById('td-memo').value.trim();
-        var clientId = idEl.value;
-        if (!memo) { showToast('請輸入待辦內容', 'warn'); return; }
-        var now = new Date().toISOString();
-        var original = pre.editing && _getAllTodos().find(t=>t.id===pre.editing);
-        if (pre.editing) {
-            _removeTodoById(pre.editing);
+    box.querySelector('#td-save').onclick = function() {
+        if(!overlay.isConnected)return;
+        const memo=box.querySelector('#td-memo').value.trim();
+        if(!memo)return showToast('請輸入待辦內容','warn');
+        const original=source?resolveActiveTodo(pre.editing,sourceId,version):null;
+        if(source&&!original)return;
+        const clientId=idEl.value;
+        const dest=clientId?DB.find(c=>c.id===clientId&&!c._system&&!c._deleted&&!c.archived):_getPSRecord();
+        if(!dest||!DB.includes(dest))return showToast('找不到指定的客戶或個人清單，未儲存變更','warn');
+
+        const moving=original&&original.owner!==dest;
+        const previous=moving?(dest.todos||[]).filter(t=>t.id===pre.editing):[];
+        if(previous.length>1||previous.some(t=>!t._deleted)){
+            return showToast('指定清單已有相同識別碼的待辦，請重新核對','warn');
         }
-        if (clientId) {
-            var c = DB.find(function(x){ return x.id === clientId; });
-            if (!c) { showToast('客戶不存在', 'error'); return; }
-            if (!c.todos) c.todos = [];
-            c.todos.push({ id:_newTodoId(), memo:memo, propertyRef:readScheduleProperty(propertyHost), schedType:propertyHost.querySelector('.todo-property-type')?.value||'', important:!!original?.important, addedAt:original?.addedAt||now, updatedAt:now });
-            if(!commitCustomerAction(true))return false;
-        } else {
-            var arr = _getPT();
-            arr.push({ id:_newTodoId(), memo:memo, important:!!original?.important, addedAt:original?.addedAt||now, updatedAt:now });
-            if(!_savePT(arr))return false;
+        // 新版本需晚於原筆及目的清單的刪除標記，避免舊副本在同步時勝出。
+        const lastChange=Math.max(Date.parse(original?.todo.updatedAt)||0,Date.parse(previous[0]?.updatedAt)||0);
+        const now=new Date(Math.max(Date.now(),lastChange+1)).toISOString();
+        const row=original?{...original.todo}:{id:_newTodoId(),important:false,addedAt:now};
+        Object.assign(row,{memo,updatedAt:now});
+        if(clientId){
+            row.propertyRef=readScheduleProperty(propertyHost);
+            row.schedType=propertyHost.querySelector('.todo-property-type')?.value||'';
+        }else if(moving){
+            delete row.propertyRef;
+            delete row.schedType;
         }
+
+        // 只在移轉清單時標記舊位置，移回時取代該清單原有的刪除標記。
+        if(moving)Object.assign(original.todo,{_deleted:true,updatedAt:now});
+        if(!dest.todos)dest.todos=[];
+        const replace=original&&!moving?original.todo:previous[0];
+        if(replace)dest.todos[dest.todos.indexOf(replace)]=row;
+        else dest.todos.push(row);
+        if(!commitCustomerAction(true))return false;
         overlay.remove();
         render();
     };
-    box.addEventListener('keydown', function(e) { if (e.key === 'Enter' && e.target.id !== 'td-client-search') { e.preventDefault(); document.getElementById('td-save').click(); } });
-    if (!window.matchMedia('(max-width:768px)').matches) document.getElementById('td-memo').focus();
+    box.addEventListener('keydown', function(e) { if (e.key === 'Enter' && e.target.id !== 'td-client-search') { e.preventDefault(); box.querySelector('#td-save').click(); } });
+    if (!window.matchMedia('(max-width:768px)').matches) box.querySelector('#td-memo').focus();
 }
 
-function editTodo(todoId) {
-    var all = _getAllTodos();
-    var t = all.find(function(x){ return x.id === todoId; });
-    if (!t) return;
-    addTodo({ editing: todoId, memo: t.memo, clientId: t.clientId, propertyRef:t.propertyRef, schedType:t.schedType });
+function editTodo(todoId,ownerId) {
+    if(!todoId)return showToast('待辦缺少識別碼，請重新開啟清單','warn');
+    addTodo({editing:todoId,ownerId});
 }
 
 function _removeTodoById(todoId) {
@@ -8860,26 +8882,32 @@ function deleteTodo(todoId) {
     });
 }
 
-// 待辦轉近期行程：彈窗輸入日期時間
-// 轉換前再次查找原待辦，避免同步後沿用過期內容或誤刪其他客戶的待辦。
-function resolveTodoConversion(todoId,ownerId,version) {
+// 編輯及轉換共用相同的歸屬、識別碼與版本檢查。
+function resolveActiveTodo(todoId,ownerId,version) {
     const matches=[];
     for(const owner of DB){
         if(ownerId!==undefined&&owner.id!==ownerId)continue;
         if(owner._deleted||owner.archived||(owner._system&&owner.id!=='_personalSchedules'))continue;
         for(const todo of owner.todos||[]){
-            if(todo.id===todoId)matches.push({owner,todo});
+            if(todo.id===todoId&&(ownerId!==undefined||!todo._deleted))matches.push({owner,todo});
         }
     }
     if(!todoId||matches.length!==1||matches[0].todo._deleted||isAutomaticSearchReminder(matches[0].todo)){
-        showToast('待辦可能已轉換、移除或無法辨識，未新增行程。請核對最新清單','warn',7000);
+        showToast('待辦已完成、移除或無法辨識，未儲存變更。請核對最新清單','warn',7000);
         return null;
     }
     const {owner,todo}=matches[0];
     if(version!==undefined&&actionRecordVersion(todo)!==version){
-        showToast('待辦內容已更新，請重新開啟核對後再轉換','warn',7000);
+        showToast('待辦內容已更新，請先複製輸入內容，再重新開啟核對','warn',7000);
         return null;
     }
+    return {owner,todo};
+}
+
+function resolveTodoConversion(todoId,ownerId,version) {
+    const current=resolveActiveTodo(todoId,ownerId,version);
+    if(!current)return null;
+    const {owner,todo}=current;
     // 同一待辦在兩台裝置分別轉換時，沿用相同識別碼供行程同步合併。
     const id='s_todo_'+encodeURIComponent(JSON.stringify([owner.id,todoId])).replace(/'/g,'%27');
     if(owner.schedules?.some(row=>row.id===id)){
