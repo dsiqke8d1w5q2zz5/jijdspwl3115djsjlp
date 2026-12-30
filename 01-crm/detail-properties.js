@@ -122,11 +122,11 @@
     }
     const originalLogYear=window.selDetLogYear;
     window.selDetLogYear=function(){const result=originalLogYear.apply(this,arguments);fitActivityLogs();return result;};
-    const originalShow=window.showDet;
-    window.showDet=function(id,viewAs){
+    customerActions.beforeDetail=function(){
         propertyHeaderObserver.disconnect();
         activityResizeObserver?.disconnect();cancelAnimationFrame(activityFrame);
-        const previousId=currentDetId;originalShow(id,viewAs);
+        };
+    customerActions.afterDetail=function(id,viewAs,previousId){
         if(previousId!==id)document.querySelectorAll('#dModal>.modal,#detContent>.det-body').forEach(el=>el.scrollTop=0);
         const root=document.getElementById('detContent'),body=root.querySelector(':scope > .det-body');if(!body)return;
         const nav=root.querySelector('#detNavWrap');

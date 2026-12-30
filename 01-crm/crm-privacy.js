@@ -127,7 +127,7 @@ if(prefs){
  document.addEventListener('DOMContentLoaded',()=>queueMicrotask(lock));
 }
 function snapshot(){
- return JSON.parse(JSON.stringify([...DB,{__perfRecords:true,records:_perfRecords},{__templates:true,items:_templates},{__signingTemplates:true,items:_signingTemplates},{__otherTemplates:true,items:_otherTemplates},{__checkIn:true,data:getCheckInData()}]));
+ return JSON.parse(JSON.stringify(crmSnapshotRows(false)));
 }
 function exportMenu(){
  const d=panel('匯出資料','<label>匯出方式<select><option value="normal">一般客戶名單 CSV</option><option value="custom">自訂 CSV</option><option value="backup">完整資料備份 JSON</option></select></label><div data-choices></div><p data-tip></p><strong role="status"></strong><footer><button data-cancel>取消</button><button class="primary">確認匯出</button></footer>');
@@ -153,7 +153,7 @@ function exportMenu(){
     if(select.value==='backup'){
         const link=document.createElement('a');
         link.download='CRM-backup-'+localDateISO()+'.json';
-        link.href=URL.createObjectURL(new Blob([JSON.stringify({format:'CRM-backup-1',time:Date.now(),rows:snapshot()})],{type:'application/json'}));
+        link.href=URL.createObjectURL(new Blob([JSON.stringify({format:CRMData.format,time:Date.now(),rows:snapshot()})],{type:'application/json'}));
         link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
     }else downloadCustomerCsv(opt);
     d.close();
@@ -184,28 +184,13 @@ function restoreMenu(){
     try{
         const f=e.target.files[0];if(!f)return;
         const v=JSON.parse(await f.text());
-        if(v.format!=='CRM-backup-1'||!Array.isArray(v.rows))throw Error();
+        if(v.format!==CRMData.format||!Array.isArray(v.rows))throw Error();
         if(!d.open||locked)return;
         d.close();doCloudRestore(v.rows);
     }catch{warn(d,'無法識別備份，請選擇由完整資料備份匯出的 JSON。');}
  };d.showModal();
 }
-const meta={__perfRecords:'records',__templates:'items',__signingTemplates:'items',__otherTemplates:'items',__checkIn:'data'};
-function unpack(data){
- if(data?.payload && typeof data.payload==='string')data=JSON.parse(data.payload);
- if(Array.isArray(data?.db))data=[...data.db,...(Array.isArray(data.perfRecords)?[{__perfRecords:true,records:data.perfRecords}]:[])];
- if(!Array.isArray(data))throw Error();
- const clients=[],seen=new Set();
- for(const row of data){
-    const keys=Object.keys(meta).filter(k=>row[k]);
-    if(!keys.length){clients.push(row);continue;}
-    const k=keys[0],v=row[meta[k]];
-    if(row.id||keys.length!==1||seen.has(k)||!v||typeof v!=='object'||(k==='__checkIn'?Array.isArray(v):!Array.isArray(v)||v.some(x=>!x||typeof x!=='object')))throw Error();
-    seen.add(k);
- }
- if(!validCustomers(clients)||!clients.some(c=>!c._system&&!c._deleted))throw Error();
- return {clients,data};
-}
+const unpack=CRMData.unpack;
 function counts({clients,data}){
  const live=clients.filter(c=>!c._deleted),num=k=>live.reduce((n,c)=>n+(c[k]||[]).filter(t=>!t._deleted).length,0);
  const stamp=clients.reduce((m,c)=>Math.max(m,Date.parse(c.updatedAt)||0),0);
@@ -236,7 +221,7 @@ function preview(raw,apply,localFile){
  d.querySelector('[data-risk]').style.color='#a03021';
  const go=d.querySelector('.primary'),check=d.querySelector('input');
  check.onchange=()=>go.disabled=!check.checked;
- const storedKeys=['perfRecords','crmTemplates','crmSigningTemplates','crmOtherTemplates','checkIn'];
+ const storedKeys=Object.keys(CRMData.storage);
  const versions=storedKeys.map(k=>localStorage.getItem(k));
  const unchanged=()=>storedKeys.every((k,i)=>localStorage.getItem(k)===versions[i])&&!locked&&diskCurrent()&&!_syncInFlight&&!customerReads&&base===JSON.stringify(snapshot());
  go.onclick=async()=>{

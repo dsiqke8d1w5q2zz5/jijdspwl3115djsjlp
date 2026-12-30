@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
     <title>房仲管家</title>
     <meta name="robots" content="noindex, nofollow">
     <meta name="description" content="房仲工作管理系統｜客戶管理、行程安排、物件追蹤。">
@@ -839,7 +839,9 @@
 <link rel="stylesheet" href="daily-search-report.css?v=20261118tabs401">
 <link rel="stylesheet" href="buyer-match.css?v=20261223drop1">
 <script src="./crm-compat.js?v=20261230compat1"></script>
-<script src="./crm-privacy.js?v=20261230share1"></script>
+<script src="./crm-data.js?v=20261230maint1"></script>
+<script src="./crm-period.js?v=20261230maint1"></script>
+<script src="./crm-privacy.js?v=20261230maint1"></script>
 <script src="./customer-search.js?v=20261230data1"></script>
 <style>.card-search-hit{font-size:13px;line-height:1.5;color:#526880;overflow-wrap:anywhere;white-space:normal;margin:4px 0 0}</style>
 <style>
@@ -2279,11 +2281,13 @@ function deleteCustomDist(btn, name) {
 // ── State ──
 let DB;
 var crmDisk,crmReadBlocked=false;
-function validCustomers(rows){
-    return Array.isArray(rows)&&new Set(rows.map(c=>c?.id)).size===rows.length&&rows.every(c=>c&&typeof c==='object'&&!Array.isArray(c)&&
-        typeof c.id==='string'&&c.id.trim()&&(!c.types||Array.isArray(c.types))&&
-        [...clientLists(),'schedules','todos','doneSchedules','doneTodos','contacts'].every(k=>c[k]==null||Array.isArray(c[k])&&c[k].every(r=>r&&typeof r==='object'&&!Array.isArray(r))));
-}
+// UI modules register these handlers once. Missing validation must block writes.
+const customerActions=Object.seal({
+    validate(){showToast('需求檢查尚未載入，請重新整理','warn');return false;},
+    openEdit:(open,...args)=>open(...args),openAdd:(add,...args)=>add(...args),
+    beforeDetail(){},afterDetail(){}
+});
+function validCustomers(rows){return CRMData.validCustomers(rows);}
 function diskCurrent(){
     try{return !crmReadBlocked&&localStorage.getItem('reCRM')===crmDisk;}catch{return false;}
 }
@@ -2318,7 +2322,7 @@ try {
             script.onerror=fail;
             window[key]=data=>{
                 try{
-                    const rows=(Array.isArray(data)?data:data.db).filter(x=>!x.__perfRecords&&!x.__templates&&!x.__signingTemplates&&!x.__otherTemplates&&!x.__checkIn);
+                    const rows=CRMData.split(Array.isArray(data)?data:data.db).clients;
                     if(!validCustomers(rows)||!rows.some(x=>!x._system&&!x._deleted)||localStorage.getItem('reCRM')!==crmDisk)throw Error();
                     localStorage.setItem('reCRM',JSON.stringify(rows));location.reload();
                 }catch{fail();}
@@ -2352,7 +2356,7 @@ function _crmCanonical(value) {
     return JSON.stringify(value);
 }
 // 同步只保存有變動欄位的版本。列存在與否獨立記錄，避免舊副本復活已刪列。
-function clientLists() { return ['history','contactLog','bDemands','sProperties','rProperties','deals','dAddrs']; }
+function clientLists(){return CRMData.clientLists();}
 function clientRowKey(list) {
     if(list==='history')return 'historyId';
     return list==='contactLog'?'logId':'propertyKey';
@@ -2978,7 +2982,9 @@ function persist(immediate=false) {
     }
     bindTenantKeys(DB);
     const {json,next}=_stampUpdatedAt();
+    const wasPending=_crmHasPending();
     if(!_crmMarkPending()||!_safeSetItem('reCRM',json)){
+        if(!wasPending)_crmClearPending();
         crmDisk=beforeDisk;_lastSyncJSON=beforeJSON;
         return false;
     }
@@ -2999,6 +3005,14 @@ function persistPerf() {
     _syncTimer = setTimeout(autoSync, 3000);
     return true;
 }
+function crmSnapshotRows(sync){
+    return CRMData.pack(DB,{
+        perfRecords:!sync||_perfLoaded||_perfRecords?.length?_perfRecords:undefined,
+        crmTemplates:_templates,crmSigningTemplates:_signingTemplates,
+        crmOtherTemplates:!sync||_otplLoaded||_otherTemplates?.length?_otherTemplates:undefined,
+        checkIn:getCheckInData()
+    });
+}
 function _crmMarkPending(){
     try{
         if(localStorage.getItem('crm_pendingSync')!=='1')localStorage.setItem('crm_pendingSync','1');
@@ -3010,7 +3024,7 @@ function _crmMarkPending(){
 }
 // Keep each locally edited metadata collection until that exact upload is verified.
 var _crmMetaMemory = {}, _uploadedMetaRevisions = {}, _crmMetaEpoch = {};
-var _crmMetaFields = {perfRecords:'__perfRecords', crmTemplates:'__templates', crmSigningTemplates:'__signingTemplates', crmOtherTemplates:'__otherTemplates'};
+var _crmMetaFields = CRMData.fields;
 function _crmMetaRevision(key) {
     try { return localStorage.getItem('crm_metaPending_' + key) || _crmMetaMemory[key] || ''; }
     catch(e) { return _crmMetaMemory[key] || ''; }
@@ -3072,12 +3086,7 @@ function autoSync(manual) {
 function _autoSyncPush(status) {
     // 防資料遺失：本機從未載入過（localStorage 讀不到，如手機清資料/無痕）且內容為空時，
     // 略過該欄位不上傳，讓雲端保留既有資料；正常載入或使用者確實清空過則照常上傳。
-    var syncData = DB.filter(function(c){ return !c.__perfRecords && !c.__templates && !c.__signingTemplates && !c.__otherTemplates && !c.__checkIn; });
-    if (_perfLoaded || (_perfRecords && _perfRecords.length)) syncData = syncData.concat([{__perfRecords: true, records: _perfRecords}]);
-    else console.warn('同步：本機無業績資料且未載入過，略過上傳以保護雲端資料');
-    syncData = syncData.concat([{__templates: true, items: _templates}]).concat([{__signingTemplates: true, items: _signingTemplates}]);
-    if (_otplLoaded || (_otherTemplates && _otherTemplates.length)) syncData = syncData.concat([{__otherTemplates: true, items: _otherTemplates}]);
-    syncData = syncData.concat([{__checkIn: true, data: getCheckInData()}]);
+    var syncData = crmSnapshotRows(true);
     var payload = JSON.stringify(syncData);
     _uploadedMetaRevisions = {};
     Object.keys(_crmMetaFields).forEach(function(key){ _uploadedMetaRevisions[key] = _crmMetaRevision(key); });
@@ -3085,7 +3094,7 @@ function _autoSyncPush(status) {
     _uploadedLocalJSON = JSON.stringify(DB);
     // 記下本次預期上傳完成後的雲端筆數（只算真實客戶，與 verifySyncResult 的 cnt 同口徑：
     // 兩邊都排除 __perfRecords/__templates/__signingTemplates/__otherTemplates/__checkIn 標記）
-    _expectedCloudCount = syncData.filter(function(c){ return !c.__perfRecords && !c.__templates && !c.__signingTemplates && !c.__otherTemplates && !c.__checkIn; }).length;
+    _expectedCloudCount = syncData.filter(function(c){ return CRMData.customer(c); }).length;
     // POST 回覆不明時先比對雲端，不直接再送一份。
     let settled=false;
     const controller=typeof AbortController==='function'?new AbortController():null;
@@ -3112,8 +3121,8 @@ function verifySyncResult(status) {
         delete window[vCb];
         if (vScript.parentNode) vScript.parentNode.removeChild(vScript);
         if (Array.isArray(data) && data.length > 0) {
-            var cnt = data.filter(function(c){ return !c.__perfRecords && !c.__templates && !c.__signingTemplates && !c.__otherTemplates && !c.__checkIn; }).length;
-            var localCnt = DB.filter(function(c){ return !c.__perfRecords && !c.__templates && !c.__signingTemplates && !c.__otherTemplates && !c.__checkIn; }).length;
+            var cnt = data.filter(function(c){ return CRMData.customer(c); }).length;
+            var localCnt = DB.filter(function(c){ return CRMData.customer(c); }).length;
             // Confirm the actual uploaded contents, not just the record count.
             var ok = Array.isArray(_expectedCloudData) && _expectedCloudData.every(function(expected) {
                 var actual = data.find(function(row) { return _crmSyncKey(row) === _crmSyncKey(expected); });
@@ -3121,7 +3130,7 @@ function verifySyncResult(status) {
             });
             if (ok) {
                 // 雲端筆數 >= 本地，確認上傳成功
-                var _dispCnt = data.filter(function(c){ return !c.__perfRecords && !c.__templates && !c.__signingTemplates && !c.__otherTemplates && !c._system; }).length;
+                var _dispCnt = data.filter(function(c){ return CRMData.customer(c) && !c._system; }).length;
                 if (status) status.innerHTML = '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#22C55E;margin-right:4px;vertical-align:middle"></span>已同步 ' + new Date().toLocaleTimeString('zh-TW') + '（' + _dispCnt + '筆）';
                 _syncInFlight = false;
                 if(!diskCurrent()){if(status)status.textContent='其他分頁已有更新，請重新整理';return;}
@@ -3153,7 +3162,7 @@ function verifySyncResult(status) {
     setTimeout(function(){if(window[vCb]){delete window[vCb];vScript.remove();_onSyncFail(status);}},90000);
 }
 function _crmSyncKey(row) {
-    return ['__perfRecords','__templates','__signingTemplates','__otherTemplates','__checkIn'].find(function(k){return row[k];}) || row.id;
+    return CRMData.marker(row) || row.id;
 }
 var _expectedCloudData = null, _uploadedLocalJSON = null;
 var _syncRetryCount = 0;
@@ -3339,32 +3348,16 @@ function autoFetchCloud(force, onDone) {
                 }
             }
             if (!Array.isArray(cloudData)) { _fireDone(false); return; }
-            // 提取業績紀錄標記（新陣列格式）
-            if (!cloudPerf) {
-                var perfMeta = cloudData.filter(function(c){ return c.__perfRecords; })[0];
-                if (perfMeta) {
-                    cloudPerf = Array.isArray(perfMeta.records) ? perfMeta.records : null;
-                    cloudData = cloudData.filter(function(c){ return !c.__perfRecords; });
-                }
-            } else {
-                cloudData = cloudData.filter(function(c){ return !c.__perfRecords; });
-            }
-            // 提取範本資料
-            var tplMeta = cloudData.filter(function(c){ return c.__templates; })[0];
-            var cloudTpl = tplMeta && Array.isArray(tplMeta.items) ? tplMeta.items : null;
-            cloudData = cloudData.filter(function(c){ return !c.__templates; });
-            // 提取簽約範本資料
-            var stplMeta = cloudData.filter(function(c){ return c.__signingTemplates; })[0];
-            var cloudSTpl = stplMeta && Array.isArray(stplMeta.items) ? stplMeta.items : null;
-            cloudData = cloudData.filter(function(c){ return !c.__signingTemplates; });
-            // 提取其他範本資料
-            var otplMeta = cloudData.filter(function(c){ return c.__otherTemplates; })[0];
-            var cloudOTpl = otplMeta && Array.isArray(otplMeta.items) ? otplMeta.items : null;
-            cloudData = cloudData.filter(function(c){ return !c.__otherTemplates; });
-            // 提取打卡資料並合併（獨立於 DB diff，確保打卡一定同步）
-            var ciMeta = cloudData.filter(function(c){ return c.__checkIn; })[0];
-            cloudData = cloudData.filter(function(c){ return !c.__checkIn; });
-            if(!validCustomers(cloudData)){_fetchFailed('雲端客戶格式異常，已停止合併');return;}
+            let decoded;
+            try { decoded=CRMData.split(cloudData); }
+            catch { _fetchFailed('雲端資料格式異常，已停止合併');return; }
+            cloudData=decoded.clients;
+            var extra=decoded.extras;
+            if(!cloudPerf)cloudPerf=extra.__perfRecords?.records??null;
+            var cloudTpl=extra.__templates?.items??null;
+            var cloudSTpl=extra.__signingTemplates?.items??null;
+            var cloudOTpl=extra.__otherTemplates?.items??null;
+            var ciMeta=extra.__checkIn;
             if (ciMeta && ciMeta.data) mergeCheckIn(ciMeta.data);
             var cloudJSON = JSON.stringify(cloudData);
             var localJSON = JSON.stringify(DB);
@@ -4587,7 +4580,7 @@ function customerSearchReasons(c,q){
 function getData() {
     const q = document.getElementById('searchInput').value.trim().toLowerCase();
     // 排除已刪除的資料、系統紀錄、以及範本/業績等特殊容器紀錄
-    var activeDB = DB.filter(function(c){ return !c._deleted && !c._system && !c.__perfRecords && !c.__templates && !c.__signingTemplates && !c.__otherTemplates; });
+    var activeDB = DB.filter(function(c){ return !c._deleted && !c._system && CRMData.customer(c); });
     // 本月新增模式
     if (showThisMonthMode) {
         var tm = localDateISO().slice(0,7);
@@ -4785,26 +4778,7 @@ function getData() {
     return list;
 }
 
-function subline(c) {
-    var t = getTypes(c);
-    if (t.includes('經營買方')) {
-        const parts = [];
-        if (c.areaDisplay) parts.push(c.areaDisplay);
-        if (c.roomTypes) parts.push(c.roomTypes);
-        if (c.budget) parts.push(c.budget + (c.budget.includes('萬') ? '' : '萬'));
-        return parts.join(' · ');
-    }
-    if (t.includes('庫存屋主')) return [c.sAddr,c.sPrice].filter(Boolean).join(' · ');
-    if (t.includes('房東')) { var _rp=(c.rProperties&&c.rProperties[0])||{}; return [_rp.rCommunity||c.rCommunity,_rp.rAddr||c.rAddr,_rp.rent||c.rent].filter(Boolean).join(' · '); }
-    if (t.includes('租客')) { var _llR2=c.linkedLandlordId?dbById(c.linkedLandlordId):null; if(_llR2&&!_llR2._deleted&&_llR2.rProperties&&_llR2.rProperties.length){ var _lpR2=_llR2.rProperties[linkedIndex(c,_llR2)]; if(!_lpR2)return "請重新選擇租案物件"; return [_lpR2.rCommunity,_lpR2.rAddr,_lpR2.rent].filter(Boolean).join(' · '); } return ''; }
-    if (t.includes('租案管理')) return [c.rCommunity,c.rAddr,c.rent].filter(Boolean).join(' · ');
-    if (t.includes('成交客戶')) {
-        var d0 = (c.deals && c.deals[0]) || {};
-        return [d0.community, d0.addr, d0.price].filter(Boolean).join(' · ');
-    }
-    if (t.includes('商機募集')) return [c.devType, c.dCommunity, c.dAddr].filter(Boolean).join(' · ');
-    return '';
-}
+
 
 // 租案到期提醒：到期日前45天
 function isRentalExpiring(endDateStr) {
@@ -6102,7 +6076,14 @@ function bankDetailMarkup(bank,code,account){
     const name=(bank||'')+(code?' ('+code+')':'');
     return '<span class="det-bank-parts">'+(name?'<span class="det-bank-name">'+esc(name)+'</span>':'')+(account?'<span class="det-bank-account">'+esc(account)+'</span>':'')+'</span>';
 }
-function showDet(id, viewAs) {
+function showDet(id,viewAs){
+    const previousId=currentDetId;
+    customerActions.beforeDetail();
+    const result=renderCustomerDetail(id,viewAs);
+    customerActions.afterDetail(id,viewAs,previousId);
+    return result;
+}
+function renderCustomerDetail(id, viewAs) {
     const c = DB.find(x=>x.id===id); if(!c) return;
     const cTypes = getTypes(c);
     // 根據 viewAs 決定顯示名字和標籤
@@ -7420,34 +7401,7 @@ function initEquipList() {
         }).join('');
     });
 }
-function getEquipData() {
-    var result = {};
-    Object.keys(EQUIP_DATA).forEach(function(gridId) {
-        EQUIP_DATA[gridId].forEach(function(item) {
-            var name = item[0];
-            var id = 'eq_' + name.replace(/[^a-zA-Z\u4e00-\u9fff]/g,'');
-            var chk = document.getElementById(id+'_chk');
-            var num = document.getElementById(id+'_num');
-            if (chk && chk.checked) result[name] = parseInt(num.value) || 1;
-        });
-    });
-    var custom = getCustomEquips();
-    Object.keys(custom).forEach(function(k){ result[k] = custom[k]; });
-    return result;
-}
-function loadEquipData(data) {
-    if (!data) return;
-    Object.keys(EQUIP_DATA).forEach(function(gridId) {
-        EQUIP_DATA[gridId].forEach(function(item) {
-            var name = item[0];
-            var id = 'eq_' + name.replace(/[^a-zA-Z\u4e00-\u9fff]/g,'');
-            var chk = document.getElementById(id+'_chk');
-            var num = document.getElementById(id+'_num');
-            if (chk && num && data[name] !== undefined) { chk.checked = true; num.value = data[name]; chk.closest('.equip-item').classList.add('eq-checked'); }
-        });
-    });
-    loadCustomEquips(data);
-}
+
 function clearEquipData() {
     Object.keys(EQUIP_DATA).forEach(function(gridId) {
         EQUIP_DATA[gridId].forEach(function(item) {
@@ -11003,7 +10957,8 @@ function clearLinkedLandlord() {
     document.getElementById('linkedLandlordInfo').innerHTML = '';
 }
 
-function openAdd() {
+function openAdd(...args){return customerActions.openAdd(openAddCore,...args);}
+function openAddCore() {
   try {
     editId=null; resetForm();
     document.getElementById('formTitle').textContent='新增客戶';
@@ -11024,7 +10979,8 @@ function openAdd() {
 
 var _editViewAs = '';
 var clientEditSnapshot;
-function openEdit(id, viewAs) {
+function openEdit(...args){return customerActions.openEdit(openEditCore,...args);}
+function openEditCore(id, viewAs) {
   try {
     _editViewAs = viewAs || '';
     const c=DB.find(x=>x.id===id); if(!c) return;
@@ -11414,6 +11370,7 @@ function updateEditNav() {
 }
 
 function saveClient(afterSave) {
+    if(!customerActions.validate())return;
     if(!checkFormDates(document.getElementById('fModal')))return;
     if(editId&&clientEditSnapshot?.id===editId){
         const latest=DB.find(x=>x.id===editId&&!x._deleted);
@@ -11890,6 +11847,9 @@ function openPerformance() {
     document.getElementById('perfModal').style.display = 'flex';
 }
 function closePerformance() { document.getElementById('perfModal').style.display = 'none'; }
+function currentPerformanceRows(now=new Date()){
+    return crmPeriod(_perfRecords,_perfRange||'month',now,{mode:_perfHistMode,start:_perfHistStart,end:_perfHistEnd,year:_perfHistYear,month:_perfHistMonth});
+}
 function renderPerformance() {
     var now = new Date();
     var thisYear = now.getFullYear();
@@ -11944,24 +11904,7 @@ function renderPerformance() {
         html += '</div>';
     }
     // 統計
-    var filtered = _perfRecords.filter(function(r) {
-        if (!r.date) return false;
-        var d = new Date(r.date + 'T00:00:00');
-        if (range === 'month') return d.getFullYear() === thisYear && d.getMonth() === thisMonth;
-        if (range === 'quarter') { var q = Math.floor(thisMonth / 3); return d.getFullYear() === thisYear && Math.floor(d.getMonth() / 3) === q; }
-        if (range === 'year') return d.getFullYear() === thisYear;
-        if (range === 'history') {
-            if (_perfHistMode === 'range') {
-                if (_perfHistStart && r.date < _perfHistStart) return false;
-                if (_perfHistEnd && r.date > _perfHistEnd) return false;
-                return true;
-            }
-            if (d.getFullYear() !== _perfHistYear) return false;
-            if (_perfHistMonth !== 'all' && d.getMonth() !== parseInt(_perfHistMonth)) return false;
-            return true;
-        }
-        return true;
-    });
+    var filtered = currentPerformanceRows(now);
     var buyCount = 0, rentCount = 0, buyFeeTax = 0, buyFeeNoTax = 0, buyFeeOtherAmt = 0, buyFeeOtherIncome = 0, rentFeeTax = 0, rentFeeNoTax = 0, rentFeeOtherAmt = 0, rentFeeOtherIncome = 0;
     filtered.forEach(function(r) {
         var ft = parseFloat(r.feeTax) || 0;
@@ -12047,29 +11990,7 @@ function renderPerformance() {
     renderPerfList(filtered);
 }
 function renderPerfList(filtered) {
-    if (!filtered) {
-        // 從 renderPerformance 重新計算 filtered
-        var now = new Date(), thisYear = now.getFullYear(), thisMonth = now.getMonth();
-        var range = _perfRange || 'month';
-        filtered = _perfRecords.filter(function(r) {
-            if (!r.date) return false;
-            var d = new Date(r.date + 'T00:00:00');
-            if (range === 'month') return d.getFullYear() === thisYear && d.getMonth() === thisMonth;
-            if (range === 'quarter') { var q = Math.floor(thisMonth / 3); return d.getFullYear() === thisYear && Math.floor(d.getMonth() / 3) === q; }
-            if (range === 'year') return d.getFullYear() === thisYear;
-            if (range === 'history') {
-                if (_perfHistMode === 'range') {
-                    if (_perfHistStart && r.date < _perfHistStart) return false;
-                    if (_perfHistEnd && r.date > _perfHistEnd) return false;
-                    return true;
-                }
-                if (d.getFullYear() !== _perfHistYear) return false;
-                if (_perfHistMonth !== 'all' && d.getMonth() !== parseInt(_perfHistMonth)) return false;
-                return true;
-            }
-            return true;
-        });
-    }
+    if (!filtered) filtered = currentPerformanceRows();
     // 搜尋過濾
     if (_perfSearch) {
         var _sq = _perfSearch.toLowerCase();
@@ -13220,7 +13141,8 @@ function doCloudRestore(localCopy) {
         try {
         var _perfRestoredCount = 0;
         function extractPerf(arr) {
-            var meta = arr.filter(function(c){ return c.__perfRecords; })[0];
+            const {extras,clients}=CRMData.split(arr);
+            var meta=extras.__perfRecords;
             if (meta) {
                 var rp = Array.isArray(meta.records) ? meta.records : [];
                 _perfRecords = rp;
@@ -13228,25 +13150,25 @@ function doCloudRestore(localCopy) {
                 _perfRestoredCount = rp.length;
                 localStorage.setItem('perfRecords', JSON.stringify(_perfRecords));
             }
-            var tplMeta = arr.filter(function(c){ return c.__templates; })[0];
+            var tplMeta = extras.__templates;
             if (tplMeta && Array.isArray(tplMeta.items)) {
                 _templates = tplMeta.items;
                 localStorage.setItem('crmTemplates', JSON.stringify(_templates));
             }
-            var stplMeta = arr.filter(function(c){ return c.__signingTemplates; })[0];
+            var stplMeta = extras.__signingTemplates;
             if (stplMeta && Array.isArray(stplMeta.items)) {
                 _signingTemplates = stplMeta.items;
                 localStorage.setItem('crmSigningTemplates', JSON.stringify(_signingTemplates));
             }
-            var otplMeta = arr.filter(function(c){ return c.__otherTemplates; })[0];
+            var otplMeta = extras.__otherTemplates;
             if (otplMeta && Array.isArray(otplMeta.items)) {
                 _otherTemplates = otplMeta.items;
                 _otplLoaded = true;
                 localStorage.setItem('crmOtherTemplates', JSON.stringify(_otherTemplates));
             }
-            var ciMeta = arr.filter(function(c){ return c.__checkIn; })[0];
+            var ciMeta = extras.__checkIn;
             if (ciMeta && ciMeta.data && mergeCheckIn(ciMeta.data)===false)throw Error('打卡儲存失敗');
-            return arr.filter(function(c){ return !c.__perfRecords && !c.__templates && !c.__signingTemplates && !c.__otherTemplates && !c.__checkIn; });
+            return clients;
         }
         DB = extractPerf(data);
         DB.forEach(function(c) { if (!c.types) c.types = c.type ? [c.type] : []; });
@@ -14885,8 +14807,8 @@ window.openImageComposer=openImageWhenReady;
 </script>
 <script src="area-editor.js?v=20261118tabs401"></script>
 <script src="sync-notice.js?v=20261005audit210"></script>
-<script src="detail-properties.js?v=20261230safe1"></script>
-<script src="edit-layout.js?v=20261230safe1"></script>
+<script src="detail-properties.js?v=20261230maint1"></script>
+<script src="edit-layout.js?v=20261230maint1"></script>
 <script src="performance-filter.js?v=20261128perf5"></script>
 <script src="deal-metrics.js?v=20261230data1"></script>
 <script src="property-purpose.js?v=20261128deal4"></script>
@@ -14896,7 +14818,7 @@ window.openImageComposer=openImageWhenReady;
 <script src="editing-idle.js?v=20261203smooth1"></script>
 <script src="schedule-reminders.js?v=20261230safe1"></script>
 <script src="buyer-match-engine.js?v=20261220history"></script>
-<script src="buyer-demands.js?v=20261202bath1"></script>
+<script src="buyer-demands.js?v=20261230maint1"></script>
 <script src="buyer-results.js?v=20261226net1"></script>
 <script src="buyer-grouping.js?v=20261222insights1"></script>
 <script src="inventory-market-engine.js?v=20261220history"></script>

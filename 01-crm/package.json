@@ -1,0 +1,13 @@
+{
+  "name": "agentdesk-crm",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "test": "node tests/crm-check.cjs",
+    "release:check": "node tests/crm-check.cjs --publish-check",
+    "release": "node tests/crm-check.cjs --publish"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

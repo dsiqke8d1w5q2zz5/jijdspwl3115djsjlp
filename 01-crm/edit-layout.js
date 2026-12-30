@@ -285,12 +285,12 @@ window.renderTypeNotes=function(c){
  };
  controls.append(add);notesHeading.append(controls);refresh();return result;
 };
-const open=window.openEdit;window.openEdit=function(id,viewAs){
+customerActions.openEdit=function(open,id,viewAs,...rest){
  const detail=document.getElementById('dModal');
  const currentLabel=detail.style.display==='flex'?detail.querySelector('.det-category-tabs [aria-selected="true"]')?.textContent.trim():'';
  const currentType=Object.keys(TYPE_DISPLAY).find(type=>TYPE_DISPLAY[type]+'資料'===currentLabel);
  if(detail.style.display==='flex'&&!returnDetail){returnDetail={id:currentDetId,viewAs:viewAs,snapshot:JSON.stringify(DB.find(c=>c.id===currentDetId))};detail.style.display='none';}
-  restore();const result=open.apply(this,arguments);
+  restore();const result=open(id,viewAs,...rest);
  const firstType=['經營買方','庫存屋主','房東','租客','成交客戶','商機募集'].find(type=>selectedTypes.includes(type));
  if(currentType||(!viewAs&&firstType)){activeView=currentType||firstType;applyTypePicker();}
  const basicDetails=document.getElementById('basicDetailWrap');if(basicDetails.style.display!=='none')document.getElementById('basicDetailToggle').click();
@@ -305,7 +305,7 @@ new MutationObserver(()=>{
 }).observe(modal,{attributes:true,attributeFilter:['style']});
 const applyTypes=window.applyTypePicker;let previousType='';
 window.applyTypePicker=function(){const result=applyTypes.apply(this,arguments);if(activeView!==previousType){resetPropertyScroll(modal.querySelector('.edit-property')||modal.querySelector('.modal-body'));}previousType=activeView;return result;};
-const add=window.openAdd;window.openAdd=function(){returnDetail=null;restore();const result=add.apply(this,arguments);resetObjectTabs();arrange();modal.querySelectorAll('.edit-pane,.modal-body,.modal').forEach(el=>el.scrollTop=0);return result;};
+customerActions.openAdd=function(add,...args){returnDetail=null;restore();const result=add(...args);resetObjectTabs();arrange();modal.querySelectorAll('.edit-pane,.modal-body,.modal').forEach(el=>el.scrollTop=0);return result;};
 desktop.addEventListener('change',()=>{restore();if(modal.style.display==='flex')arrange();});
 })();
 
