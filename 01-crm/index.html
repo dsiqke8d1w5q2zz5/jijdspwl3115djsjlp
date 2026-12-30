@@ -2323,12 +2323,15 @@ function migrateDB() {
             if (c.schedules) c.schedules.forEach(function(s){ if (!s.id) s.id = legacyScheduleId(s,false); });
             if (c.todos) c.todos.forEach(function(t){ if (!t.id) t.id = _todoFingerprint(t); });
             if (c.doneSchedules) c.doneSchedules.forEach(function(s){ if (!s.id) s.id = legacyScheduleId(s,true); });
-            if (c.doneTodos) c.doneTodos.forEach(function(t){ if (!t.id) t.id = _todoFingerprint(t) + '_d' + (t.doneAt||''); });
+            if (c.doneTodos) c.doneTodos.forEach(function(t){ if (!t.id) t.id = legacyDoneTodoId(t); });
         }
     });
 }
 // 短 hash：給遷移用的穩定指紋（非加密用途）
 // Never collapse distinct schedule IDs just because their displayed text matches.
+function legacyDoneTodoId(t) {
+    return 't_'+_hashStr((t.addedAt||'')+'|'+(t.memo||''))+'_d'+(t.doneAt||'');
+}
 function legacyScheduleId(s, done) {
     const ref=s.propertyRef;
     const identity=[s.date||'',s.time||'',s.memo||'',s.clientId||'',s.schedType||'',
@@ -3206,7 +3209,8 @@ function autoFetchCloud(force, onDone) {
                         rec.schedules = mergeScheduleRows(local.schedules, cc.schedules);
                         rec.todos = _mergeItemArr(local.todos, cc.todos);
                         rec.doneSchedules = mergeScheduleRows(local.doneSchedules, cc.doneSchedules,true);
-                        rec.doneTodos = _mergeItemArr(local.doneTodos, cc.doneTodos);
+                        const withDoneIds=rows=>Array.isArray(rows)?rows.map(t=>t.id?t:{...t,id:legacyDoneTodoId(t)}):[];
+                        rec.doneTodos = mergeScheduleRows(withDoneIds(local.doneTodos),withDoneIds(cc.doneTodos),true);
                         // dismissed 物件：聯集（只要任一端 true 就 true）
                         var d = {};
                         Object.keys(local.dismissed||{}).forEach(function(k){ if ((local.dismissed||{})[k]) d[k] = true; });
@@ -8561,7 +8565,7 @@ function _getDoneTodos() { return _liveItems(_getPSRecord().doneTodos || []); }
 function _addDoneTodo(item) {
     var rec = _getPSRecord();
     if (!rec.doneTodos) rec.doneTodos = [];
-    rec.doneTodos.unshift(item);
+    rec.doneTodos.unshift({...item,id:item.id||_newTodoId(),updatedAt:item.updatedAt||_nowISO()});
 
 }
 function _newTodoId() { return 't_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
@@ -8936,52 +8940,70 @@ function showDoneTodos() {
                     '<div style="font-size:13px;color:#475569">'+esc(t.memo||'')+'</div>' +
                     '<div style="font-size:11px;color:#94A3B8">完成於 '+esc(when)+'</div>' +
                 '</div>' +
-                '<button class="btn-ic" onclick="_restoreDoneTodo('+i+')" title="還原" style="font-size:13px;padding:4px 8px"><i class="ti ti-arrow-back-up" style="color:#7C3AED"></i></button>' +
-                '<button class="btn-ic" onclick="_deleteDoneTodo('+i+',this)" title="刪除" style="font-size:13px;padding:4px 8px"><i class="ti ti-trash" style="color:#DC2626"></i></button>' +
+                '<button class="btn-ic" data-done-action="restore" data-done-id="'+esc(t.id)+'" title="還原" style="font-size:13px;padding:4px 8px"><i class="ti ti-arrow-back-up" style="color:#7C3AED"></i></button>' +
+                '<button class="btn-ic" data-done-action="delete" data-done-id="'+esc(t.id)+'" title="刪除" style="font-size:13px;padding:4px 8px"><i class="ti ti-trash" style="color:#DC2626"></i></button>' +
             '</div>';
         }).join('') : '<div style="text-align:center;color:var(--muted);padding:30px 0;font-size:14px">沒有已完成的待辦</div>') + '</div>';
     overlay.appendChild(box);
     document.body.appendChild(overlay);
+    bindDoneActions(box,list,'doneTodos');
 }
 
-function _restoreDoneTodo(idx) {
-    var rec = _getPSRecord();
-    // idx 是依 _liveItems(doneTodos) 的順序取；這裡要轉成實際陣列 index
-    var live = _liveItems(rec.doneTodos || []);
-    var t = live[idx];
-    if (!t) return;
-    // 軟刪已完成紀錄
-    t._deleted = true; t.updatedAt = _nowISO();
-    var now = _nowISO();
-    if (t.personal || !t.clientId) {
-        var arr = _getPT();
-        arr.push({ id:_newTodoId(), important:!!t.important, memo:t.memo||'', addedAt:t.addedAt||now, updatedAt:now });
-
-    } else {
-        var c = DB.find(function(x){ return x.id === t.clientId; });
-        if (c) {
-            if (!c.todos) c.todos = [];
-            c.todos.push({ id:_newTodoId(), important:!!t.important, memo:t.memo||'', propertyRef:t.propertyRef, schedType:t.schedType, addedAt:t.addedAt||now, updatedAt:now });
+// 只保存畫面當下的識別碼與內容，確認操作時再讀最新資料。
+function doneVersion(item) {
+    return _crmCanonical(JSON.parse(JSON.stringify(item)));
+}
+function bindDoneActions(container,items,key) {
+    const schedules=key==='doneSchedules';
+    const snapshots=new Map(items.map(row=>[String(row.id),{id:row.id,version:doneVersion(row)}]));
+    container.querySelectorAll('[data-done-action]').forEach(button=>{
+        const action=button.dataset.doneAction;
+        const snapshot=snapshots.get(button.dataset.doneId);
+        button.onclick=()=>{
+            const apply=()=>applyDoneAction(container,key,action,snapshot);
+            if(action==='delete')confirmAction(schedules?'確定刪除此紀錄？':'確定刪除此已完成待辦？',apply);
+            else if(schedules)confirmAction('確定恢復此行程？',apply);
+            else apply();
+        };
+    });
+}
+function applyDoneAction(container,key,action,snapshot) {
+    const schedules=key==='doneSchedules';
+    const records=DB.find(c=>c.id==='_personalSchedules');
+    const matches=(records?.[key]||[]).filter(row=>row.id===snapshot?.id);
+    const item=matches[0];
+    if(!snapshot?.id||matches.length!==1||item._deleted||
+       doneVersion(item)!==snapshot.version){
+        showToast('完成紀錄已變更或無法辨識，請重新開啟清單核對','warn',7000);
+        return;
+    }
+    if(action==='restore'){
+        const personal=item.personal||!item.clientId;
+        const owner=personal?records:DB.find(c=>c.id===item.clientId&&!c._deleted);
+        if(!owner){
+            showToast('找不到原客戶，已保留完成紀錄','warn',7000);
+            return;
+        }
+        const now=_nowISO();
+        const fields={memo:item.memo||'',updatedAt:now};
+        if(!personal)Object.assign(fields,{propertyRef:item.propertyRef,schedType:item.schedType});
+        if(schedules){
+            if(!owner.schedules)owner.schedules=[];
+            owner.schedules.push({...fields,id:_newSchedId(),date:item.date,time:item.time});
+        }else{
+            if(!owner.todos)owner.todos=[];
+            owner.todos.push({...fields,id:_newTodoId(),important:!!item.important,addedAt:item.addedAt||now});
         }
     }
+    item._deleted=true;
+    item.updatedAt=_nowISO();
     if(!commitCustomerAction(true))return false;
-    document.querySelectorAll('.fill-overlay').forEach(function(m){ m.remove(); });
-    showDoneTodos();
-    render();
-}
-
-function _deleteDoneTodo(idx) {
-    confirmAction('確定刪除此已完成待辦？', function() {
-        var rec = _getPSRecord();
-        if (!rec.doneTodos) return;
-        var live = _liveItems(rec.doneTodos);
-        var t = live[idx];
-        if (!t) return;
-        t._deleted = true; t.updatedAt = _nowISO();
-        if(!commitCustomerAction(true))return false;
-        document.querySelectorAll('.fill-overlay').forEach(function(m){ m.remove(); });
+    if(action==='restore')render();
+    if(schedules)filterDoneList();
+    else{
+        container.closest('.fill-overlay')?.remove();
         showDoneTodos();
-    });
+    }
 }
 
 function addPersonalSchedule(editId) {
@@ -9203,19 +9225,6 @@ function deleteSchedule(clientId, date, time, scheduleId) {
         render();
     });
 }
-function deleteDoneSchedule(idx) {
-    confirmAction('確定刪除此紀錄？', function() {
-        var rec = _getPSRecord();
-        if (!rec.doneSchedules) return;
-        var live = _liveItems(rec.doneSchedules);
-        var d = live[idx];
-        if (!d) return;
-        d._deleted = true; d.updatedAt = _nowISO();
-        if(!commitCustomerAction(true))return false;
-        filterDoneList();
-    });
-}
-
 // ── 全部行程 ──
 function _getAllFutureSchedules() {
     var todayISO = localDateISO();
@@ -9322,8 +9331,7 @@ function filterDoneList() {
     }) : list;
     var el = document.getElementById('done-list');
     if (!el) return;
-    el.innerHTML = filtered.length ? filtered.map(function(d, i) {
-        var realIdx = q ? list.indexOf(d) : i;
+    el.innerHTML = filtered.length ? filtered.map(function(d) {
         var nameColor = d.personal ? '#8B7355' : '#1E40AF';
         return '<div style="padding:8px 0;border-bottom:1px solid #F1F5F9;display:flex;align-items:center;gap:8px">' +
             '<div style="flex:1">' +
@@ -9331,36 +9339,11 @@ function filterDoneList() {
                 '<div style="font-size:15px"><span style="color:'+nameColor+';font-weight:600">'+esc(d.clientName||'')+'</span>'+(d.memo?' <span style="color:#475569">/ '+esc(d.memo)+'</span>':'')+'</div>' +
                 '<div style="font-size:11px;color:#78716C">完成於 '+esc(toROCDateTime(d.doneAt))+'</div>' +
             '</div>' +
-            '<button class="btn-ic" onclick="restoreDoneSchedule('+realIdx+')" title="恢復" style="font-size:14px;padding:4px 8px">↩️</button>' +
-            '<button class="btn-ic" onclick="deleteDoneSchedule('+realIdx+')" title="刪除" style="font-size:14px;padding:4px 8px"><i class="ti ti-trash" style="color:#DC2626"></i></button>' +
+            '<button class="btn-ic" data-done-action="restore" data-done-id="'+esc(d.id)+'" title="恢復" style="font-size:14px;padding:4px 8px">↩️</button>' +
+            '<button class="btn-ic" data-done-action="delete" data-done-id="'+esc(d.id)+'" title="刪除" style="font-size:14px;padding:4px 8px"><i class="ti ti-trash" style="color:#DC2626"></i></button>' +
         '</div>';
     }).join('') : '<div style="text-align:center;color:var(--muted);padding:20px;font-size:14px">'+(q?'沒有符合的紀錄':'尚無已完成行程')+'</div>';
-}
-
-function restoreDoneSchedule(idx) {
-    var live = _liveItems(_getDoneSchedules());
-    var d = live[idx];
-    if (!d) return;
-    confirmAction('確定恢復此行程？', function() {
-        d._deleted = true; d.updatedAt = _nowISO();
-        if (d.personal || !d.clientId) {
-            // 恢復為個人行程
-            var arr = _getPS();
-            arr.push({ id:_newSchedId(), date:d.date, time:d.time, memo:d.memo, updatedAt:_nowISO() });
-            if(!_savePS(arr))return false;
-        } else {
-            // 恢復為客戶行程
-            var c = DB.find(function(x){ return x.id === d.clientId; });
-            if (c) {
-                if (!c.schedules) c.schedules = [];
-                c.schedules.push({ propertyRef:d.propertyRef, schedType:d.schedType, id:_newSchedId(), date:d.date, time:d.time, memo:d.memo, updatedAt:_nowISO() });
-            }
-            if(!commitCustomerAction())return false;
-        }
-        render();
-        // 重新渲染已完成列表
-        filterDoneList();
-    });
+    bindDoneActions(el,filtered,'doneSchedules');
 }
 
 // ── 開啟雲端資料夾 ──
