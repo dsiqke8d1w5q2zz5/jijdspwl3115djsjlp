@@ -48,7 +48,7 @@ export function reminderText(item,now=Date.now()){
  // Taiwan UTC+8. Use dispatch time, even for reminders sent the day before.
  const hour=new Date(now+8*3600000).getUTCHours();
  const greeting=hour>=5&&hour<12?'早安':hour>=12&&hour<18?'午安':'晚安';
- const lines=['🔔寶貝'+greeting+'~提醒你有行程喔❤️','','📅 '+reminderDate(item.date)+(item.time||' 全天')];
+ const lines=['🔔 寶貝'+greeting+'，行程提醒❤️','','📅 '+reminderDate(item.date)+(item.time||' 全天')];
  for(const [icon,value] of [['👤',item.title],['🏠',item.property],['📝',item.memo]]){
   if(value?.trim())lines.push(icon+' '+value.trim());
  }
