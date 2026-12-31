@@ -40,3 +40,33 @@ test('metadata and customer rows survive concurrent schedule updates',()=>{
  assert.equal(e.c.DB[0].schedules.length,2);
  assert.equal(e.c._perfRecords[0].client,'mock');
 });
+
+test('mobile save begins a merge immediately rather than waiting for a suspended timer',()=>{
+ const e=setup([row()]);installSave(e);e.c.matchMedia=()=>({matches:true});
+ e.c.DB[0].schedules.push(item('phone'));assert(e.c.persist());
+ assert(e.c._crmHasPending());assert.equal(e.scripts.length,1);
+ assert.match(e.status.innerHTML,/同步中/);assert.equal(e.c._syncInFlight,true);
+});
+test('mobile resumes pending upload offline and after background, with no concurrent cloud read',()=>{
+ const e=setup([row()]);installSave(e);e.c._crmMarkPending();
+ e.c.document.hidden=true;e.c.navigator.onLine=false;e.c.resumeCloud();assert.equal(e.scripts.length,0);
+ e.c.navigator.onLine=true;e.c.resumeCloud();assert.equal(e.scripts.length,1);
+ e.c.document.hidden=false;e.c.resumeCloud();assert.equal(e.scripts.length,1);
+});
+test('manual sync reads only when clean and merges before upload when pending',()=>{
+ const clean=setup([row()]);let reads=0,pushes=0;clean.c.autoFetchCloud=()=>reads++;clean.c.autoSync=()=>pushes++;
+ clean.c.manualCloudSync();assert.equal(reads,1);assert.equal(pushes,0);
+ clean.c._crmMarkPending();clean.c.manualCloudSync();assert.equal(reads,1);assert.equal(pushes,1);
+});
+test('mobile menu shows sync status and safe grouped actions, excludes Windows installer',()=>{
+ const menu=html.slice(html.indexOf('<div class="mobile-setting-menu"'),html.indexOf('</header>',html.indexOf('<div class="mobile-setting-menu"')));
+ assert.match(menu,/id="mobileCloudState"/);assert.match(menu,/manualCloudSync\(\)/);
+ for(const action of ['ScheduleReminders.settings','CRMPrivacy.lockAll','CRMPrivacy.settings','openTrash','exportCSV','csvImportInput2','cloudRestore','runDataCheck','cleanupDuplicateSchedules','DailySearchNotice.openDiagnostics','clearCache'])assert(menu.includes(action),action);
+ assert.doesNotMatch(menu,/BuyerHelperUpdate/);
+ assert.match(html,/if\(!menu.contains\(e.target\)\)closeMobileSetting/);
+});
+test('manual reload blocks pending data before clearing caches',()=>{
+ const e=setup([row()]);e.c._crmMarkPending();let notice=false;e.c.showToast=()=>notice=true;
+ vm.runInContext(section('function doClearCache()', '\n// ── 卡片更多選單'),e.c);
+ e.c.doClearCache();assert.equal(notice,true);assert(e.c._crmHasPending());
+});

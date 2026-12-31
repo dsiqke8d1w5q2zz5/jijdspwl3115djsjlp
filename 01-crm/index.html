@@ -789,6 +789,14 @@
         .mobile-setting-menu.show { display:block; }
         .mobile-setting-menu button { display:block; width:100%; text-align:left; padding:12px 16px; border:none; background:none; font-size:14px; cursor:pointer; color:var(--text); }
         .mobile-setting-menu button:hover { background:var(--bg); }
+        #mobileSettingMenu{width:min(236px,calc(100vw - 20px));max-height:calc(100dvh - 145px - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain}
+        #mobileSettingMenu .mobile-menu-label{font-size:11px;font-weight:700;color:#64748b;padding:8px 16px 4px;border-top:1px solid #e4e9ef}
+        #mobileSettingMenu .mobile-sync-panel{background:#f1f6fb;padding:12px 14px;border-bottom:1px solid #e4e9ef}
+        #mobileCloudState{font-size:13px;line-height:1.45;overflow-wrap:anywhere;color:#334155}
+        #mobileSettingMenu .mobile-sync-panel button{margin-top:8px;border-radius:8px;background:#183a52;color:#fff;font-weight:700;text-align:center;padding:9px;min-height:40px}
+        #mobileCloudBadge{position:absolute;right:5px;top:5px;width:8px;height:8px;border-radius:50%;background:#F59E0B;box-shadow:0 0 0 2px #fff}
+        #mobileCloudBadge[data-state="ok"]{background:#22c55e}
+        #mobileCloudBadge[data-state="error"]{background:#ef4444}
 
         /* 手機頂部導航列 */
         .mobile-nav {
@@ -1046,7 +1054,7 @@
         <button class="mc-main" onclick="openTemplates()"><i class="ti ti-file-text" style="font-size:16px;color:#8B7355"></i> 範本</button>
         <button class="mc-checkin" onclick="doCheckIn()" aria-label="打卡"><i class="ti ti-map-pin-check" style="font-size:16px;color:#10B981"></i> 打卡<span class="mc-checkin-cnt" id="checkInCount">0</span></button>
         <span style="flex:1"></span>
-        <button onclick="toggleMobileSetting()" id="mobileSettingBtn" aria-label="更多選項" title="更多選項"><i class="ti ti-dots" style="font-size:18px"></i></button>
+        <button onclick="toggleMobileSetting()" id="mobileSettingBtn" aria-label="更多選項" title="更多選項" style="position:relative"><i class="ti ti-dots" style="font-size:18px"></i><span id="mobileCloudBadge" aria-hidden="true"></span></button>
     </div>
     <div class="header-bulk"><button type="button" data-bulk="buyers">買方配案</button><button type="button" data-bulk="inventory">物件追蹤</button></div>
     <div class="header-tool-spacer"></div>
@@ -1082,20 +1090,21 @@
         <div id="importTime"></div>
     </div>
     <div class="mobile-setting-menu" id="mobileSettingMenu">
-        <button onclick="closeMobileSetting();openImgTool()">圖片工具</button>
-        <button onclick="closeMobileSetting();TranscriptImport.openStandalone()">謄本分析工具</button>
-        <button onclick="closeMobileSetting();ScheduleReminders.settings()"><svg class="reminder-bell" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5a2 2 0 0 1 4 0 6 6 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a6 6 0 0 1 4-6M9 17v1a3 3 0 0 0 6 0v-1"/></svg> 行程提醒設定</button>
-        <button onclick="closeMobileSetting();DailySearchNotice.openDiagnostics()">問題診斷</button>
-        <button onclick="closeMobileSetting();BuyerHelperUpdate.launch()">更新小助手</button>
-        <button onclick="openTrash();closeMobileSetting()"><i class="ti ti-trash" style="font-size:16px;color:#DC2626"></i> 資源回收桶</button>
-        <button onclick="cloudRestore();closeMobileSetting()"><i class="ti ti-cloud-download" style="font-size:16px;color:#2563EB"></i> 資料還原</button>
-        <button onclick="CRMPrivacy.lockAll();closeMobileSetting()"><i class="ti ti-lock" style="font-size:16px;color:#2563EB"></i> 立即鎖定</button>
-        <button onclick="CRMPrivacy.settings();closeMobileSetting()"><i class="ti ti-settings" style="font-size:16px;color:#2563EB"></i> 鎖定設定</button>
-        <button onclick="exportCSV();closeMobileSetting()"><i class="ti ti-download" style="font-size:16px;color:#059669"></i> 匯出</button>
-        <button onclick="document.getElementById('csvImportInput2').click();closeMobileSetting()"><i class="ti ti-upload" style="font-size:16px;color:#D97706"></i> 匯入</button>
-        <button onclick="runDataCheck();closeMobileSetting()"><i class="ti ti-shield-check" style="font-size:16px;color:#059669"></i> 健檢</button>
-        <button onclick="cleanupDuplicateSchedules();closeMobileSetting()"><i class="ti ti-wash-dry" style="font-size:16px;color:#0891B2"></i> 清理重複行程</button>
-        <button onclick="clearCache();closeMobileSetting()"><i class="ti ti-refresh" style="font-size:16px;color:#57534E"></i> 重新載入</button>
+        <div class="mobile-sync-panel"><div style="font-size:12px;font-weight:700;color:#183a52;margin-bottom:4px">雲端同步</div><div id="mobileCloudState" role="status" aria-live="polite">正在確認同步狀態…</div><button type="button" onclick="manualCloudSync()">立即同步</button></div>
+        <div class="mobile-menu-label">日常設定</div>
+        <button onclick="closeMobileSetting();ScheduleReminders.settings()"><i class="ti ti-bell" style="color:#2563EB"></i> 行程提醒設定</button>
+        <button onclick="CRMPrivacy.lockAll();closeMobileSetting()"><i class="ti ti-lock" style="color:#2563EB"></i> 立即鎖定</button>
+        <button onclick="CRMPrivacy.settings();closeMobileSetting()"><i class="ti ti-settings" style="color:#2563EB"></i> 鎖定設定</button>
+        <div class="mobile-menu-label">資料管理</div>
+        <button onclick="openTrash();closeMobileSetting()"><i class="ti ti-trash" style="color:#DC2626"></i> 資源回收桶</button>
+        <button onclick="exportCSV();closeMobileSetting()"><i class="ti ti-download" style="color:#059669"></i> 匯出備份</button>
+        <button onclick="document.getElementById('csvImportInput2').click();closeMobileSetting()"><i class="ti ti-upload" style="color:#D97706"></i> 匯入資料</button>
+        <button onclick="cloudRestore();closeMobileSetting()"><i class="ti ti-cloud-download" style="color:#2563EB"></i> 資料還原</button>
+        <div class="mobile-menu-label">維護工具</div>
+        <button onclick="runDataCheck();closeMobileSetting()"><i class="ti ti-shield-check" style="color:#059669"></i> 資料健檢</button>
+        <button onclick="cleanupDuplicateSchedules();closeMobileSetting()"><i class="ti ti-wash-dry" style="color:#0891B2"></i> 清理重複行程</button>
+        <button onclick="closeMobileSetting();DailySearchNotice.openDiagnostics()"><i class="ti ti-tool" style="color:#57534E"></i> 下架提醒診斷</button>
+        <button onclick="clearCache();closeMobileSetting()"><i class="ti ti-refresh" style="color:#57534E"></i> 重新載入網站</button>
     </div>
 </header>
 <nav class="mobile-nav" id="mobileNav">
@@ -2993,7 +3002,7 @@ function persist(immediate=false) {
     rebuildDbMap();
     _setDirty();
     clearTimeout(_syncTimer);
-    if(immediate===true)autoSync();else _syncTimer=setTimeout(autoSync,3000);
+    queueCloudUpload(immediate);
     return true;
 }
 function persistAndSyncNow(){return persist(true);}
@@ -3002,8 +3011,7 @@ function persistPerf() {
     _crmMarkMetadataPending('perfRecords');
     _perfLoaded = true;
 
-    if (_syncTimer) clearTimeout(_syncTimer);
-    _syncTimer = setTimeout(autoSync, 3000);
+    queueCloudUpload();
     return true;
 }
 function crmSnapshotRows(sync){
@@ -3017,6 +3025,8 @@ function crmSnapshotRows(sync){
 function _crmMarkPending(){
     try{
         if(localStorage.getItem('crm_pendingSync')!=='1')localStorage.setItem('crm_pendingSync','1');
+        const status=document.getElementById('cloudStatus');
+        if(status&&!_syncInFlight)status.textContent='已在本機排程，待上傳雲端';
         return true;
     }catch{
         showToast('無法記錄待同步狀態，請檢查空間及儲存權限後重試','error',9000);
@@ -3062,8 +3072,27 @@ function _crmHasPending() { try { return localStorage.getItem('crm_pendingSync')
 var _syncInFlight = false;
 var _cloudRequestSeq = 0;
 var _syncNoticeManual = false;
+function queueCloudUpload(immediate=false) {
+    clearTimeout(_syncTimer);
+    // Mobile browsers may suspend timers as soon as the user switches apps.
+    if(immediate===true || window.matchMedia?.('(max-width:1049px) and (pointer:coarse)').matches)autoSync();
+    else _syncTimer=setTimeout(autoSync,3000);
+}
+function manualCloudSync(){
+    if(!diskCurrent()||_crmHasPending()||_crmHasMetadataPending()||Date.now()<_localDirtyUntil){autoSync(true);return;}
+    if(_syncInFlight)return;
+    autoFetchCloud(true,function(ok){
+        if(ok&&_crmHasPending())autoSync(true);
+        else showToast(ok?'已讀取最新雲端資料':'尚未取得雲端資料，請稍後重試',ok?'ok':'warn');
+    });
+}
 function autoSync(manual) {
-    if(!diskCurrent())return;
+    if(!diskCurrent()){
+        const blocked=document.getElementById('cloudStatus');
+        if(blocked)blocked.textContent='本機版本衝突，待核對，尚未上傳';
+        if(manual===true)showToast('本機資料版本已變更，請先匯出備份並核對其他分頁','warn',8000);
+        return;
+    }
     if (manual === true) _syncNoticeManual = true;
     var status = document.getElementById('cloudStatus');
     // 離線時直接標記待同步
@@ -3219,13 +3248,14 @@ function startAutoCheck() {
         setTimeout(autoSync, 2000);
     } else {
         // 本地沒有未上傳的變更：直接拉雲端取最新資料
-        setTimeout(autoFetchCloud, 3000);
+        setTimeout(()=>{if(!_syncInFlight){if(_crmHasPending())autoSync();else autoFetchCloud();}},3000);
     }
     _checkTimer = setInterval(function() {
         // 有未上傳的變更時，先推上傳；否則拉雲端
         // 注意：不在這裡重置 _syncRetryCount，避免 3 次失敗後 interval 又狂丟
         // （_onSyncFail 本身已有 2s/5s/10s 退避與手動重試按鈕）
         try {
+        if(_syncInFlight)return;
         if (_crmHasPending() && navigator.onLine !== false) {
             // 若正在失敗重試中（_syncRetryTimer 存在），跳過這次 interval 避免重複
             if (_syncRetryTimer) return;
@@ -3238,16 +3268,15 @@ function startAutoCheck() {
 }
 // 頁面切回前景時：有 pending 先推；沒有就強拉最新
 // （如果正在失敗重試中就不插隊，等自然重試；避免使用者切 App 觸發更多同步）
-document.addEventListener('visibilitychange', function() {
-    if (document.hidden) return;
-    if (_crmHasPending() && navigator.onLine !== false) {
-        if (_syncRetryTimer) return;
-        _syncRetryCount = 0;
+function resumeCloud(){
+    if(_syncInFlight||navigator.onLine===false)return;
+    if(_crmHasPending()||_crmHasMetadataPending()){
+        if(_syncRetryTimer){clearTimeout(_syncRetryTimer);_syncRetryTimer=null;}
+        _syncRetryCount=0;
         autoSync();
-    } else {
-        autoFetchCloud(true);
-    }
-});
+    }else if(!document.hidden)autoFetchCloud(true);
+}
+document.addEventListener('visibilitychange', resumeCloud);
 // Recover missing fields only. An explicit empty link may be a deliberate removal.
 function mergePropertyFolders(target,source) {
     function unique(rows) {
@@ -3524,7 +3553,20 @@ function autoFetchCloud(force, onDone) {
     setTimeout(function() { if (window[cbName]) { delete window[cbName]; if (script.parentNode) script.parentNode.removeChild(script); _fetchFailed('等候超過 90 秒'); } }, 90000);
 }
 startAutoCheck();
-window.addEventListener('pageshow', function(e) { if(e.persisted) { startAutoCheck(); } });
+(function(){
+    const status=document.getElementById('cloudStatus'),mirror=document.getElementById('mobileCloudState'),badge=document.getElementById('mobileCloudBadge'),button=document.getElementById('mobileSettingBtn');
+    if(!status||!mirror||!badge)return;
+    const update=()=>{
+        const current=status.textContent.trim()||'正在確認雲端狀態';
+        mirror.textContent=current;
+        const state=/失敗|異常|衝突|未存入|無法取得/.test(current)?'error':/^已同步/.test(current)&&!_crmHasPending()?'ok':'pending';
+        badge.dataset.state=state;
+        if(button)button.title='更多選項｜'+current;
+    };
+    new MutationObserver(update).observe(status,{childList:true,subtree:true,characterData:true});
+    update();
+})();
+window.addEventListener('pageshow', function(e) { if(e.persisted) { startAutoCheck(); resumeCloud(); } });
 window.addEventListener('beforeunload', function() { if(_checkTimer) clearInterval(_checkTimer); if(_syncTimer) clearTimeout(_syncTimer); });
 
 // ── 離線/上線偵測：恢復網路時自動同步 ──
@@ -3533,8 +3575,7 @@ window.addEventListener('online', function() {
     if (status) status.textContent = '網路恢復，同步中…';
     showToast('網路已恢復，正在同步…');
     setTimeout(function(){
-        if(_crmHasPending()){if(!_syncRetryTimer){_syncRetryCount=0;autoSync();}}
-        else autoFetchCloud(true);
+        resumeCloud();
     }, 1000);
 });
 window.addEventListener('offline', function() {
@@ -4280,14 +4321,14 @@ function runDataCheck() {
     });
     // 3. 缺電話的客戶
     liveDB.forEach(function(c) {
-        var hasPhone = c.phone || c.bPhone || c.sPhone || c.llPhone || c.ttPhone;
+        var hasPhone = c.phone || c.bPhone || c.sPhone || c.llPhone || c.ttPhone || c.cPhone || c.dPhone;
         if (!hasPhone) {
             issues.push({ type: 'no-phone', severity: 'info', clientId: c.id, clientName: c.name || '未命名', msg: '「' + (c.name||'未命名') + '」沒有電話號碼' });
         }
     });
     // 4. 缺姓名的客戶
     liveDB.forEach(function(c) {
-        if (!c.name && !c.bName && !c.sName && !c.llName && !c.ttName) {
+        if (!c.name && !c.bName && !c.sName && !c.llName && !c.ttName && !c.cName && !c.dName) {
             issues.push({ type: 'no-name', severity: 'info', clientId: c.id, msg: '有一筆客戶沒有姓名（ID: ' + c.id.slice(0,8) + '）' });
         }
     });
@@ -13567,9 +13608,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (_ptrActive) {
             ind.textContent = '同步中…';
             ind.classList.add('refreshing');
-            autoSync(true);
-            autoFetchCloud();
-            setTimeout(function() { ind.classList.remove('pulling','refreshing'); render(); showToast('已刷新'); }, 3000);
+            manualCloudSync();
+            setTimeout(function() { ind.classList.remove('pulling','refreshing'); }, 1200);
         } else {
             ind.classList.remove('pulling');
         }
@@ -13620,7 +13660,7 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 <script>
-var APP_VERSION = '20261005audit210';
+var APP_VERSION = '20270101sync1';
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(function(){});
 }
@@ -13665,21 +13705,23 @@ function clearCache() {
     document.body.appendChild(ov);
 }
 function doClearCache() {
-    try { localStorage.setItem('_appOldVersion', APP_VERSION); } catch(e) { console.error('localStorage寫入失敗', e); }
-    if ('caches' in window) {
-        caches.keys().then(function(names) {
-            return Promise.all(names.map(function(n) { return caches.delete(n); }));
-        }).then(function() {
-            if (navigator.serviceWorker) {
-                navigator.serviceWorker.getRegistrations().then(function(regs) {
-                    regs.forEach(function(r) { r.unregister(); });
-                });
-            }
-            window.location.reload(true);
-        });
-    } else {
-        window.location.reload(true);
+    if(_crmHasPending()||_crmHasMetadataPending()||_syncInFlight||!diskCurrent()){
+        showToast('本機尚有待同步資料，請先完成雲端同步再重新載入','warn',8000);
+        return;
     }
+    try { localStorage.setItem('_appOldVersion', APP_VERSION); } catch(e) { console.error('localStorage寫入失敗', e); }
+    const cachesDone='caches' in window?caches.keys().then(names=>Promise.all(names.filter(n=>/^crm-v/.test(n)).map(n=>caches.delete(n)))):Promise.resolve();
+    cachesDone.then(()=>{
+        if(!navigator.serviceWorker)return;
+        const scope=new URL('./',window.location.href).href;
+        return navigator.serviceWorker.getRegistrations().then(regs=>Promise.all(regs.filter(r=>r.scope===scope).map(r=>r.unregister())));
+    }).then(()=>{
+        if(_crmHasPending()||_crmHasMetadataPending()||_syncInFlight||!diskCurrent()){
+            showToast('尚有變更待同步，請先完成同步再重新載入','warn',8000);
+            return;
+        }
+        window.location.reload();
+    }).catch(()=>showToast('更新快取未完成，請稍後重試','warn'));
 }
 
 // ── 卡片更多選單 ──
@@ -13760,8 +13802,10 @@ function toggleMobileSetting() {
     var show = !menu.classList.contains('show');
     menu.classList.toggle('show');
     if (show) {
+        _removeMsScroll();
         setTimeout(function() {
-            _msScrollHandler = function() { closeMobileSetting(); };
+            if(!menu.classList.contains('show'))return;
+            _msScrollHandler = function(e) { if(!menu.contains(e.target))closeMobileSetting(); };
             window.addEventListener('scroll', _msScrollHandler, true);
             document.addEventListener('touchmove', _msScrollHandler, {passive:true});
         }, 50);
@@ -13805,8 +13849,7 @@ function persistTemplates() {
     if(!_safeSetItem('crmTemplates',JSON.stringify(_templates))){showToast('範本儲存失敗，請檢查空間及權限後重試','error');return false;}
     _crmMarkMetadataPending('crmTemplates');
 
-    if (_syncTimer) clearTimeout(_syncTimer);
-    _syncTimer = setTimeout(autoSync, 3000);
+    queueCloudUpload();
     return true;
 }
 
@@ -14442,8 +14485,7 @@ function persistSigningTemplates() {
     if(!_safeSetItem('crmSigningTemplates',JSON.stringify(_signingTemplates))){showToast('範本儲存失敗，請檢查空間及權限後重試','error');return false;}
     _crmMarkMetadataPending('crmSigningTemplates');
 
-    if (_syncTimer) clearTimeout(_syncTimer);
-    _syncTimer = setTimeout(autoSync, 3000);
+    queueCloudUpload();
     return true;
 }
 
@@ -14548,8 +14590,7 @@ function persistOtherTemplates() {
     _crmMarkMetadataPending('crmOtherTemplates');
     _otplLoaded = true;
 
-    if (_syncTimer) clearTimeout(_syncTimer);
-    _syncTimer = setTimeout(autoSync, 3000);
+    queueCloudUpload();
     return true;
 }
 

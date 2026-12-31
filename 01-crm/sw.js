@@ -1,4 +1,4 @@
-var CACHE_NAME = 'crm-v20261230zone3';
+var CACHE_NAME = 'crm-v20270101sync1';
 var URLS_TO_CACHE = [
   './image-591.js?v=20261230zone2',
   './image-591.css?v=20261230zone3',
